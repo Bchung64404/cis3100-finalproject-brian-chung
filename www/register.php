@@ -1,17 +1,20 @@
 <?php
 require 'db.php';
 require 'mailer.php';
+require_once __DIR__ . '/account_rules.php';
 
 $message = '';
 $messageType = 'danger';
+$registration = registration_data($_POST);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $first = trim($_POST['firstname']);
-    $last = trim($_POST['lastname']);
-    $email = trim($_POST['email']);
-    $pass = $_POST['password'];
+    $first = $registration['firstname'];
+    $last = $registration['lastname'];
+    $email = $registration['email'];
+    $pass = $registration['password'];
+    $errors = registration_errors($_POST);
 
-    if (!empty($first) && !empty($last) && !empty($email) && !empty($pass)) {
+    if ($errors === []) {
         try {
             $stmt = $pdo->prepare("SELECT userID FROM users WHERE Email = ?");
             $stmt->execute([$email]);
@@ -47,7 +50,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $messageType = "danger";
         }
     } else {
-        $message = "All fields are required."; $messageType = "warning";
+        $message = implode(' ', $errors);
+        $messageType = 'warning';
     }
 }
 
@@ -56,10 +60,10 @@ require_once __DIR__ . '/ui.php';
 <?php ui_auth_start('Create your account', 'A few details now. Your own space in a moment.', 1); ui_alert($message, $messageType); ?>
 <form method="post">
     <div class="row g-3 mb-3">
-        <div class="col-sm-6"><label class="form-label" for="firstname">First name</label><input class="form-control" id="firstname" name="firstname" autocomplete="given-name" maxlength="100" placeholder="First name" value="<?= ui_escape($_POST['firstname'] ?? '') ?>" required></div>
-        <div class="col-sm-6"><label class="form-label" for="lastname">Last name</label><input class="form-control" id="lastname" name="lastname" autocomplete="family-name" maxlength="100" placeholder="Last name" value="<?= ui_escape($_POST['lastname'] ?? '') ?>" required></div>
+        <div class="col-sm-6"><label class="form-label" for="firstname">First name</label><input class="form-control" id="firstname" name="firstname" autocomplete="given-name" maxlength="100" placeholder="First name" value="<?= ui_escape($registration['firstname']) ?>" required></div>
+        <div class="col-sm-6"><label class="form-label" for="lastname">Last name</label><input class="form-control" id="lastname" name="lastname" autocomplete="family-name" maxlength="100" placeholder="Last name" value="<?= ui_escape($registration['lastname']) ?>" required></div>
     </div>
-    <div class="mb-3"><label class="form-label" for="email">Email address</label><input class="form-control" type="email" id="email" name="email" autocomplete="email" maxlength="255" placeholder="you@example.com" value="<?= ui_escape($_POST['email'] ?? '') ?>" aria-describedby="email-help" required><div id="email-help" class="form-text">We'll send a link to confirm your email.</div></div>
+    <div class="mb-3"><label class="form-label" for="email">Email address</label><input class="form-control" type="email" id="email" name="email" autocomplete="email" maxlength="255" placeholder="you@example.com" value="<?= ui_escape($registration['email']) ?>" aria-describedby="email-help" required><div id="email-help" class="form-text">We'll send a link to confirm your email.</div></div>
     <div class="mb-4"><label class="form-label" for="password">Password</label><input class="form-control" type="password" id="password" name="password" autocomplete="new-password" placeholder="Create a password" required></div>
     <button class="btn btn-primary w-100" type="submit">Create account <?= ui_icon('arrow') ?></button>
 </form>

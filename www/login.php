@@ -35,5 +35,6 @@ ui_alert($message);
     <p class="form-text d-flex align-items-center justify-content-center gap-2 mt-3 mb-0"><?= ui_icon('lock') ?> Your authenticator code comes next. THIS IS CI/CD TEST 1</p>
 </form>
 <div class="form-divider"></div><p class="auth-bottom mb-3">New here? <a class="fw-semibold" href="register.php">Create an account</a></p>
+<p class="text-center small"><a href="adminRegister.php">Request an administrator account</a></p>
 <p class="text-center small mb-0"><a href="verify_email.php">Need to verify your email?</a></p>
 <?php ui_auth_end(); ?>

@@ -1,4 +1,3 @@
-
 <?php
 
 function database_connection(): PDO

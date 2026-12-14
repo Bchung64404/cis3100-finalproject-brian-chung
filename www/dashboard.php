@@ -23,6 +23,7 @@ ui_header('Your overview', $profile);
     </section>
     <div class="row g-4">
         <section class="col-lg-7"><div class="surface-card"><div class="d-flex justify-content-between align-items-center gap-3"><h2 class="mb-0">Your profile</h2><span class="badge rounded-pill text-bg-light border"><?= ui_escape(ucfirst($profile['Role'])) ?></span></div>
+            <?php if ($profile['Role'] === 'admin_pending'): ?><div class="alert alert-info mt-3" role="status">Your administrator request is awaiting approval. You can use your account while an existing administrator reviews your request.</div><?php endif; ?>
             <dl class="detail-list"><div><dt>Full name</dt><dd><?= ui_escape($profile['FirstName'] . ' ' . $profile['LastName']) ?></dd></div><div><dt>Email address</dt><dd><?= ui_escape($profile['Email']) ?></dd></div><div><dt>Member since</dt><dd><?= ui_escape($profile['RegDatetime']) ?></dd></div><div><dt>Account ID</dt><dd>#<?= ui_escape($profile['userID']) ?></dd></div></dl>
         </div></section>
         <section class="col-lg-5"><div class="surface-card"><h2 class="mb-2">Sign-in &amp; security</h2><p class="small text-secondary mb-2">Your account at a glance.</p>

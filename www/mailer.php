@@ -47,4 +47,3 @@ function sendSystemMail($toEmail, $toName, $subject, $htmlBody)
         return false;
     }
 }
-?>

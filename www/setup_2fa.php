@@ -32,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Check code against the current clock cycle (includes a grace window of 1 interval)
     $checkResult = $ga->verifyCode($secretKey, $codeAttempt, 1);
     if ($checkResult) {
+        session_regenerate_id(true);
         // Activate full authentication metrics state variables
         $update = $pdo->prepare("UPDATE users SET LoginDatetime = NOW(), Status = 1
 WHERE userID = ?");

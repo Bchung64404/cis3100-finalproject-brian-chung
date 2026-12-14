@@ -1,238 +1,109 @@
 <?php
-require 'auth.php';
-require_role('admin');
-
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/admin_accounts.php';
+require_once __DIR__ . '/ui.php';
+$me = require_role('admin');
 
 if (empty($_SESSION['csrf'])) {
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
 }
+$flash = $_SESSION['admin_flash'] ?? '';
+unset($_SESSION['admin_flash']);
 
-$flash = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_role'])) {
-    $allowed = ['user', 'moderator', 'admin'];
-    $targetId = (int) $_POST['target_id'];
-    $newRole = $_POST['role'] ?? '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $token = $_POST['csrf'] ?? '';
+    $targetId = is_string($_POST['target_id'] ?? null)
+        ? filter_var($_POST['target_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+    $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
+    $role = is_string($_POST['role'] ?? null) ? $_POST['role'] : '';
 
-    if (!hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? '')) {
-        $flash = 'Invalid request token.';
-    } elseif (!in_array($newRole, $allowed, true)) {
-        $flash = 'Invalid role.';
+    if (!is_string($token) || !hash_equals($_SESSION['csrf'], $token)) {
+        http_response_code(403);
+        $flash = 'Invalid request token. Refresh the page and try again.';
+    } elseif ($targetId === false || !in_array($action, ['approve', 'revoke', 'set_role'], true)) {
+        http_response_code(400);
+        $flash = 'Invalid account action.';
     } elseif ($targetId === (int) $me['userID']) {
         $flash = 'You cannot change your own role.';
     } else {
-        $stmt = $pdo->prepare("UPDATE users SET Role = ? WHERE userID = ?");
-        $stmt->execute([$newRole, $targetId]);
-        $flash = 'Role updated.';
+        try {
+            $changed = admin_change_role($pdo, (int) $me['userID'], $targetId, $action, $role);
+            $_SESSION['admin_flash'] = $changed
+                ? match ($action) {
+                    'approve' => 'Administrator request approved.',
+                    'revoke' => 'Administrator access or request revoked. The account is now a regular user.',
+                    default => 'Role updated.',
+                }
+                : 'No change made. The account may have changed, or approval still requires email verification.';
+            header('Location: admin.php', true, 303);
+            exit;
+        } catch (PDOException $e) {
+            error_log('Admin role update failed: ' . $e->getMessage());
+            $flash = 'We could not update this account. Please try again.';
+        }
     }
 }
 
 try {
-    $stmt = $pdo->query("SELECT userID, FirstName, LastName, Email, Role, Status, EmailVerified, EmailVerificationToken, TwoFactorPin, RegDatetime, LoginDatetime, LogoutDatetime FROM users ORDER BY RegDatetime DESC");
-    $users = $stmt->fetchAll();
-} catch (\PDOException $e) {
-    die("<p style='color:red;'>Error fetching metrics: " . $e->getMessage() . "</p>");
+    // Verification tokens, authenticator secrets, and codes are never displayed.
+    $users = $pdo->query("SELECT userID, FirstName, LastName, Email, Role, Status, EmailVerified, RegDatetime, LoginDatetime, LogoutDatetime FROM users ORDER BY (Role = 'admin_pending') DESC, RegDatetime DESC, userID DESC")->fetchAll();
+} catch (PDOException $e) {
+    error_log('Admin account listing failed: ' . $e->getMessage());
+    http_response_code(503);
+    $users = [];
+    $flash = 'The account list is temporarily unavailable. Please try again later.';
 }
+
+ui_header('Account administration', $me);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <title>Master Container Admin Console</title>
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            margin: 30px auto;
-            max-width: 1300px;
-            padding: 0 20px;
-            color: #333;
-        }
-
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 2px solid #eaeaea;
-            padding-bottom: 15px;
-            margin-bottom: 20px;
-        }
-
-        .refresh-btn {
-            background: #0076ff;
-            color: white;
-            border: none;
-            padding: 8px 16px;
-            border-radius: 4px;
-            cursor: pointer;
-            text-decoration: none;
-            font-size: 14px;
-            font-weight: bold;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 10px;
-            font-size: 13px;
-        }
-
-        th,
-        td {
-            padding: 10px;
-            text-align: left;
-            border-bottom: 1px solid #ddd;
-        }
-
-        th {
-            background-color: #f8f9fa;
-            color: #555;
-        }
-
-        .status-badge {
-            padding: 3px 6px;
-            border-radius: 12px;
-            font-size: 11px;
-            font-weight: bold;
-        }
-
-        .status-online {
-            background-color: #e3fbe3;
-            color: #1e7e34;
-        }
-
-        .status-offline {
-            background-color: #f8d7da;
-            color: #bd2130;
-        }
-
-        .token-box {
-            background: #fff3cd;
-            color: #856404;
-            padding: 4px;
-            font-family: monospace;
-            font-size: 11px;
-            border-radius: 4px;
-            max-width: 180px;
-            display: block;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .pin-box {
-            background: #e2e3e5;
-            color: #383d41;
-            padding: 4px 8px;
-            font-family: monospace;
-            font-size: 14px;
-            font-weight: bold;
-            border-radius: 4px;
-            text-align: center;
-        }
-    </style>
-</head>
-
-<body>
-
-    <div class="header">
-        <div>
-            <h1>Master Infrastructure Analytics Panel</h1>
-            <p>Database Layer Status: <span style="color: #0076ff; font-weight: bold;">MFA / 2FA Monitoring Core Matrix
-                    Active</span></p>
+<main id="main-content" class="container py-4">
+    <section class="surface-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <div><h1>Account administration</h1><p class="text-secondary mb-0">Review administrator requests and manage account access.</p></div>
+            <a class="btn btn-outline-primary" href="admin.php">Refresh accounts</a>
         </div>
-        <a href="admin.php" class="refresh-btn">🔄 Refresh Metrics Engine</a>
-    </div>
-
-    <?php if ($flash): ?>
-        <p style="background:#fff3cd; padding:8px; border-radius:4px;"><?php echo htmlspecialchars($flash); ?></p>
-    <?php endif; ?>
-
-    <h3>Active Database Account Registry (Security Lifecycle Diagnostics)</h3>
-
-    <table>
-        <thead>
-            <tr>
-                <th>User ID</th>
-                <th>Full Name</th>
-                <th>Email Address</th>
-                <th>Role</th>
-                <th>Verification State</th>
-                <th>Live Security Token</th>
-                <th>Active 2FA PIN</th>
-                <th>Session State</th>
-                <th>Last Login</th>
-                <th>Last Logout</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php if (count($users) > 0): ?>
-                <?php foreach ($users as $row): ?>
+        <?php ui_alert($flash, 'info'); ?>
+        <p class="small text-secondary">Applicants must verify their email before approval. Revoke returns an administrator or pending applicant to a regular user. You cannot change your own role.</p>
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <caption>Pending administrator requests appear first.</caption>
+                <thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Email verification</th><th scope="col">Session</th><th scope="col">Registered</th><th scope="col">Last login / logout</th><th scope="col">Actions</th></tr></thead>
+                <tbody>
+                <?php foreach ($users as $row): $isSelf = (int) $row['userID'] === (int) $me['userID']; ?>
                     <tr>
-                        <td><strong>#<?php echo $row['userID']; ?></strong></td>
-                        <td><?php echo htmlspecialchars($row['FirstName'] . ' ' . $row['LastName']); ?></td>
-                        <td><code><?php echo htmlspecialchars($row['Email']); ?></code></td>
+                        <td><strong><?= ui_escape($row['FirstName'] . ' ' . $row['LastName']) ?></strong><br><span class="small"><?= ui_escape($row['Email']) ?></span><br><span class="small text-secondary">#<?= (int) $row['userID'] ?></span></td>
+                        <td><?= ui_escape($row['Role'] === 'admin_pending' ? 'Administrator pending' : ucfirst($row['Role'])) ?></td>
+                        <td><?= (int) $row['EmailVerified'] === 1 ? 'Verified' : 'Awaiting verification' ?></td>
+                        <td><?= (int) $row['Status'] === 1 ? 'Online' : 'Offline' ?></td>
+                        <td><?= ui_escape($row['RegDatetime']) ?></td>
+                        <td><span class="small">Login: <?= ui_escape($row['LoginDatetime'] ?? 'Never') ?><br>Logout: <?= ui_escape($row['LogoutDatetime'] ?? 'Never') ?></span></td>
                         <td>
-                            <form method="POST" style="display:flex; gap:4px;">
-                                <input type="hidden" name="csrf" value="<?php echo $_SESSION['csrf']; ?>">
-                                <input type="hidden" name="target_id" value="<?php echo (int)$row['userID']; ?>">
-                                <select name="role">
-                                    <?php foreach (['user', 'moderator', 'admin'] as $r): ?>
-                                        <option value="<?php echo $r; ?>" <?php echo $row['Role'] === $r ? 'selected' : ''; ?>>
-                                            <?php echo $r; ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <button type="submit" name="set_role">Save</button>
-                            </form>
+                            <?php if ($isSelf): ?><span class="small text-secondary">Your account</span>
+                            <?php elseif (in_array($row['Role'], ['admin_pending', 'admin', 'user', 'moderator'], true)): ?>
+                                <form method="post" class="d-flex flex-wrap gap-2">
+                                    <input type="hidden" name="csrf" value="<?= ui_escape($_SESSION['csrf']) ?>">
+                                    <input type="hidden" name="target_id" value="<?= (int) $row['userID'] ?>">
+                                    <?php if ($row['Role'] === 'admin_pending'): ?>
+                                        <button class="btn btn-primary btn-sm" name="action" value="approve" <?= (int) $row['EmailVerified'] !== 1 ? 'disabled' : '' ?>>Approve administrator</button>
+                                        <button class="btn btn-outline-danger btn-sm" name="action" value="revoke">Revoke request</button>
+                                    <?php elseif ($row['Role'] === 'admin'): ?>
+                                        <button class="btn btn-outline-danger btn-sm" name="action" value="revoke">Revoke administrator</button>
+                                    <?php else: ?>
+                                        <select class="form-select form-select-sm w-auto" name="role" aria-label="Role for account <?= (int) $row['userID'] ?>">
+                                            <?php foreach (['user', 'moderator'] as $role): ?><option value="<?= $role ?>" <?= $row['Role'] === $role ? 'selected' : '' ?>><?= ucfirst($role) ?></option><?php endforeach; ?>
+                                        </select>
+                                        <button class="btn btn-outline-primary btn-sm" name="action" value="set_role">Save role</button>
+                                    <?php endif; ?>
+                                </form>
+                            <?php else: ?><span class="small text-secondary">No available actions</span><?php endif; ?>
                         </td>
-                        <td>
-                            <?php if ($row['EmailVerified'] == 1): ?>
-                                <span class="status-badge status-online">✔ Verified (1)</span>
-                            <?php else: ?>
-                                <span class="status-badge status-offline">⏳ Pending (0)</span>
-                            <?php endif; ?>
-                        </td>
-                        <td>
-                            <?php if (!empty($row['EmailVerificationToken'])): ?>
-                                <span class="token-box"><?php echo htmlspecialchars($row['EmailVerificationToken']); ?></span>
-                                <a href="verify_email.php?token=<?php echo urlencode($row['EmailVerificationToken']); ?>"
-                                    target="_blank" style="font-size:10px; color:#0076ff;">[Auto Activate]</a>
-                            <?php else: ?>
-                                <span style="color:#aaa; font-style:italic;">None/Cleared</span>
-                            <?php endif; ?>
-                        </td>
-                        <td>
-                            <?php if (!empty($row['TwoFactorPin'])): ?>
-                                <span class="pin-box"><?php echo htmlspecialchars($row['TwoFactorPin']); ?></span>
-                            <?php else: ?>
-                                <span style="color:#aaa; font-style:italic;">Inactive</span>
-                            <?php endif; ?>
-                        </td>
-                        <td>
-                            <?php if ($row['Status'] == 1): ?>
-                                <span class="status-badge status-online">● Online</span>
-                            <?php else: ?>
-                                <span class="status-badge status-offline">○ Offline</span>
-                            <?php endif; ?>
-                        </td>
-                        <td><?php echo htmlspecialchars($row['LoginDatetime'] ?? 'Never'); ?></td>
-                        <td><?php echo htmlspecialchars($row['LogoutDatetime'] ?? 'Never'); ?></td>
                     </tr>
                 <?php endforeach; ?>
-            <?php else: ?>
-                <tr>
-                    <td colspan="10" style="text-align:center; padding:20px;">No container metrics available.</td>
-                </tr>
-            <?php endif; ?>
-        </tbody>
-    </table>
-
-    <p style="margin-top:20px;">
-        <strong>Operational Testing Navigation:</strong>
-        <a href="register.php">Register Suite</a> |
-        <a href="login.php">Login Terminal</a> |
-        <a href="dashboard.php">User Profile Area</a>
-    </p>
-
-</body>
-
-</html>
+                <?php if ($users === []): ?><tr><td colspan="7">No accounts available.</td></tr><?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+        <a href="dashboard.php">Back to your overview</a>
+    </section>
+</main>
+<?php ui_footer(); ?>

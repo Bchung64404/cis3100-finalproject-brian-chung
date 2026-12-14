@@ -9,6 +9,23 @@ function account_has_role(?array $user, string ...$roles): bool
         && in_array($user['Role'], $roles, true);
 }
 
+/** Only explicit approval may promote a pending applicant to administrator. */
+function admin_role_transition(array $target, string $action, string $requestedRole = ''): ?string
+{
+    $role = $target['Role'] ?? '';
+    if ($action === 'approve' && $role === 'admin_pending' && (int) ($target['EmailVerified'] ?? 0) === 1) {
+        return 'admin';
+    }
+    if ($action === 'revoke' && in_array($role, ['admin', 'admin_pending'], true)) {
+        return 'user';
+    }
+    if ($action === 'set_role' && in_array($role, ['user', 'moderator'], true)
+        && in_array($requestedRole, ['user', 'moderator'], true) && $role !== $requestedRole) {
+        return $requestedRole;
+    }
+    return null;
+}
+
 /** Normalize text fields without changing the submitted password. */
 function registration_data(array $input): array
 {

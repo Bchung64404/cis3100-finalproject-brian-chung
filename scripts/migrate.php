@@ -5,6 +5,10 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 require_once dirname(__DIR__) . '/database/connection.php';
+if (database_driver() === 'pgsql') {
+    require __DIR__ . '/migrate-postgres.php';
+    exit;
+}
 
 function table_exists(PDO $pdo, string $table): bool
 {

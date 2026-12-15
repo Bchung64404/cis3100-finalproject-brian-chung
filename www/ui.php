@@ -86,6 +86,42 @@ function ui_alert(string $message, string $type = 'danger'): void
     }
 }
 
+function ui_asset_status(array $asset): void
+{
+    $status = $asset['status'] ?? 'queued';
+    $style = match ($status) {
+        'completed' => 'success', 'failed' => 'danger', 'processing' => 'info', default => 'light',
+    };
+    echo '<span class="badge rounded-pill text-bg-' . $style . ' border">' . ui_escape(ucfirst($status)) . '</span>';
+}
+
+function ui_asset_processing_details(array $asset): void
+{
+    if (!empty($asset['processing_error'])) {
+        echo '<p class="small mt-2 mb-0">' . ui_escape($asset['processing_error']) . '</p>';
+        if (($asset['status'] ?? '') === 'queued') { echo '<p class="small text-secondary mb-0">Another attempt is scheduled.</p>'; }
+    }
+    if (($asset['status'] ?? '') !== 'completed') { return; }
+    $result = json_decode((string) ($asset['processing_result'] ?? ''), true);
+    if (!is_array($result)) { return; }
+    echo '<details class="small mt-2"><summary>File details</summary><dl class="mt-2 mb-0">';
+    $image = $result['image'] ?? null;
+    $pdf = $result['pdf'] ?? null;
+    $audio = $result['audio'] ?? null;
+    if (is_array($image)) {
+        echo '<dt>Dimensions</dt><dd>' . (int) ($image['width'] ?? 0) . ' &times; ' . (int) ($image['height'] ?? 0) . ' pixels</dd>';
+    } elseif (is_array($pdf)) {
+        echo '<dt>Pages</dt><dd>' . (int) ($pdf['page_count'] ?? 0) . '</dd>';
+    } elseif (is_array($audio)) {
+        echo '<dt>Duration</dt><dd>' . number_format((float) ($audio['duration_seconds'] ?? 0), 3) . ' seconds</dd>';
+        echo '<dt>Audio codec</dt><dd>' . ui_escape($audio['codec'] ?? '') . '</dd>';
+    }
+    if (is_string($result['sha256'] ?? null) && preg_match('/^[a-f0-9]{64}$/D', $result['sha256'])) {
+        echo '<dt>Checksum (SHA-256)</dt><dd class="text-break-anywhere"><code>' . ui_escape($result['sha256']) . '</code></dd>';
+    }
+    echo '</dl></details>';
+}
+
 function ui_auth_end(): void
 {
     echo '</div></section></div></main>';

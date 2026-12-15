@@ -56,8 +56,8 @@ ui_header('Your overview', $profile);
     </div>
     <?php if ($showAssets): ?>
     <section id="your-assets" class="surface-card mt-4">
-        <h2 class="mb-2">Your files</h2>
-        <p class="small text-secondary">Upload and download your files. Processing is currently unavailable; new uploads remain queued.</p>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><h2 class="mb-0">Your files</h2><a class="btn btn-outline-primary btn-sm" href="<?= ui_escape('dashboard.php' . ($before ? '?before_asset=' . $before : '') . '#your-assets') ?>">Refresh status</a></div>
+        <p class="small text-secondary">Files are inspected in the background. Refresh status to see the latest results. Completed means local file inspection; AI summaries are not available yet.</p>
         <?php ui_alert($assetFlash, 'success'); ui_alert($assetError, 'warning'); ?>
         <form action="upload.php" method="post" enctype="multipart/form-data" class="mb-4">
             <input type="hidden" name="csrf" value="<?= ui_escape($_SESSION['asset_csrf']) ?>">
@@ -77,7 +77,7 @@ ui_header('Your overview', $profile);
                     <tr>
                         <td class="text-break-anywhere"><span class="fw-semibold"><?= ui_escape($asset['original_name']) ?></span><br><span class="small text-secondary"><?= ui_escape($asset['mime_type']) ?></span></td>
                         <td class="text-nowrap"><?= (int) $asset['size_bytes'] < 1048576 ? number_format((int) $asset['size_bytes'] / 1024, 1) . ' KiB' : number_format((int) $asset['size_bytes'] / 1048576, 2) . ' MiB' ?></td>
-                        <td><span class="badge rounded-pill text-bg-light border"><?= ui_escape(ucfirst($asset['status'])) ?></span></td>
+                        <td><?php ui_asset_status($asset); ui_asset_processing_details($asset); ?></td>
                         <td><span class="small"><?= ui_escape($asset['created_at']) ?></span></td>
                         <td><a class="btn btn-outline-primary btn-sm" href="download.php?id=<?= (int) $asset['id'] ?>" aria-label="<?= ui_escape('Download ' . $asset['original_name']) ?>">Download</a></td>
                     </tr>
@@ -88,7 +88,8 @@ ui_header('Your overview', $profile);
                 <li class="border-top pt-3 pb-3">
                     <p class="fw-semibold text-break-anywhere mb-1"><?= ui_escape($asset['original_name']) ?></p>
                     <p class="small text-secondary mb-2"><?= ui_escape($asset['mime_type']) ?> &middot; <?= (int) $asset['size_bytes'] < 1048576 ? number_format((int) $asset['size_bytes'] / 1024, 1) . ' KiB' : number_format((int) $asset['size_bytes'] / 1048576, 2) . ' MiB' ?></p>
-                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><span class="badge rounded-pill text-bg-light border"><?= ui_escape(ucfirst($asset['status'])) ?></span><a class="btn btn-outline-primary btn-sm" href="download.php?id=<?= (int) $asset['id'] ?>" aria-label="<?= ui_escape('Download ' . $asset['original_name']) ?>">Download</a></div>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><?php ui_asset_status($asset); ?><a class="btn btn-outline-primary btn-sm" href="download.php?id=<?= (int) $asset['id'] ?>" aria-label="<?= ui_escape('Download ' . $asset['original_name']) ?>">Download</a></div>
+                    <?php ui_asset_processing_details($asset); ?>
                     <p class="small text-secondary text-break-anywhere mb-0">Uploaded: <?= ui_escape($asset['created_at']) ?></p>
                 </li>
                 <?php endforeach; ?>

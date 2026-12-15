@@ -5,6 +5,47 @@ if (PHP_SAPI !== 'cli') {
 }
 require_once dirname(__DIR__) . '/database/connection.php';
 
+/** Provision a separate local worker login, including on existing installations. */
+function provision_postgres_worker(PDO $pdo): void
+{
+    $worker = getenv('PGWORKER_USER') ?: '';
+    if ($worker === '') { return; }
+    $password = getenv('PGWORKER_PASSWORD') ?: '';
+    if (!preg_match('/^[a-z_][a-z0-9_]{0,62}$/D', $worker) || strlen($password) < 16 || str_contains($password, "\0")) {
+        throw new RuntimeException('Worker login requires a valid PGWORKER_USER and PGWORKER_PASSWORD of at least 16 characters.');
+    }
+    if ($worker === (getenv('PGAPP_USER') ?: '') || $worker === $pdo->query('SELECT current_user')->fetchColumn()) {
+        throw new RuntimeException('Worker, application, and migration database logins must differ.');
+    }
+    $quotedWorker = '"' . $worker . '"';
+    $role = $pdo->prepare('SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolinherit, rolcanlogin FROM pg_roles WHERE rolname = ?');
+    $role->execute([$worker]);
+    $permissions = $role->fetch();
+    if (!$permissions) {
+        $pdo->exec("CREATE ROLE $quotedWorker LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD " . $pdo->quote($password));
+    } else {
+        $membership = $pdo->prepare('SELECT COUNT(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = ?');
+        $membership->execute([$worker]);
+        if ($permissions['rolsuper'] || $permissions['rolcreatedb'] || $permissions['rolcreaterole'] || $permissions['rolreplication']
+            || $permissions['rolinherit'] || !$permissions['rolcanlogin'] || (int) $membership->fetchColumn() !== 0) {
+            throw new RuntimeException('The existing worker login must be unprivileged, NOINHERIT, and have no role memberships.');
+        }
+    }
+    $access = $pdo->prepare("SELECT has_table_privilege(?, 'users', 'SELECT,INSERT,UPDATE,DELETE')
+        OR has_table_privilege(?, 'assets', 'INSERT,DELETE,TRUNCATE')
+        OR has_column_privilege(?, 'assets', 'owner_id', 'UPDATE')
+        OR has_column_privilege(?, 'assets', 'storage_key', 'UPDATE')
+        OR has_schema_privilege(?, 'public', 'CREATE')");
+    $access->execute([$worker, $worker, $worker, $worker, $worker]);
+    if ($access->fetchColumn()) { throw new RuntimeException('The worker login has unexpected account, upload, or schema privileges.'); }
+    $database = '"' . str_replace('"', '""', $pdo->query('SELECT current_database()')->fetchColumn()) . '"';
+    $pdo->exec("GRANT CONNECT ON DATABASE $database TO $quotedWorker");
+    $pdo->exec("GRANT USAGE ON SCHEMA public TO $quotedWorker");
+    $pdo->exec("GRANT SELECT ON assets, schema_migrations TO $quotedWorker");
+    $pdo->exec("GRANT UPDATE (status, processing_attempts, processing_token, processing_started_at, processed_at,
+        next_attempt_at, processing_result, processing_error) ON assets TO $quotedWorker");
+}
+
 function verify_postgres_assets(PDO $pdo): void
 {
     $columns = $pdo->query("SELECT column_name, data_type, is_nullable, character_maximum_length, column_default, is_identity
@@ -20,6 +61,23 @@ function verify_postgres_assets(PDO $pdo): void
         if (!$column || $column['is_nullable'] !== 'NO' || [$column['data_type'], $column['character_maximum_length']] !== $definition) {
             throw new RuntimeException("assets.$name differs from the required schema.");
         }
+    }
+    foreach ([
+        'processing_attempts' => ['integer', 'NO', null],
+        'processing_token' => ['character varying', 'YES', 64],
+        'processing_started_at' => ['timestamp with time zone', 'YES', null],
+        'processed_at' => ['timestamp with time zone', 'YES', null],
+        'next_attempt_at' => ['timestamp with time zone', 'NO', null],
+        'processing_result' => ['jsonb', 'YES', null],
+        'processing_error' => ['character varying', 'YES', 300],
+    ] as $name => $definition) {
+        $column = $columns[$name] ?? null;
+        if (!$column || [$column['data_type'], $column['is_nullable'], $column['character_maximum_length']] !== $definition) {
+            throw new RuntimeException("assets.$name differs from the required processing schema.");
+        }
+    }
+    if ($columns['processing_attempts']['column_default'] !== '0' || $columns['next_attempt_at']['column_default'] !== 'CURRENT_TIMESTAMP') {
+        throw new RuntimeException('Assets require initial processing attempt and scheduling defaults.');
     }
     if ($columns['id']['is_identity'] !== 'YES' || $columns['status']['column_default'] !== "'queued'::character varying"
         || $columns['created_at']['column_default'] !== 'CURRENT_TIMESTAMP') {
@@ -38,6 +96,9 @@ function verify_postgres_assets(PDO $pdo): void
         'assets_storage_key_format' => "CHECK ((storage_key ~ '^[a-f0-9]{64}$'::text))",
         'assets_size_limit' => 'CHECK (((size_bytes > 0) AND (size_bytes <= 10485760)))',
         'assets_status_values' => "CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying])::text[])))",
+        'assets_attempts_nonnegative' => 'CHECK ((processing_attempts >= 0))',
+        'assets_processing_token_format' => "CHECK (((processing_token IS NULL) OR ((processing_token)::text ~ '^[a-f0-9]{64}$'::text)))",
+        'assets_processing_result_object' => "CHECK (((processing_result IS NULL) OR (jsonb_typeof(processing_result) = 'object'::text)))",
     ];
     $uniqueKey = $pdo->query("SELECT COUNT(*) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attname = 'storage_key'
         WHERE i.indrelid = 'public.assets'::regclass AND i.indisunique AND i.indisvalid
@@ -175,6 +236,7 @@ try {
         $pdo->exec("GRANT USAGE, SELECT ON SEQUENCE assets_id_seq TO $quotedRole");
     }
     if (!$check) {
+        provision_postgres_worker($pdo);
         $pdo->commit();
     }
     echo "Database schema is ready (PostgreSQL).\n";

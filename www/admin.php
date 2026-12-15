@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 try {
     // Verification tokens, authenticator secrets, and codes are never displayed.
-    $users = $pdo->query("SELECT userID, FirstName, LastName, Email, Role, Status, EmailVerified, RegDatetime, LoginDatetime, LogoutDatetime FROM users ORDER BY (Role = 'admin_pending') DESC, RegDatetime DESC, userID DESC")->fetchAll();
+    $users = $pdo->query('SELECT ' . user_columns('userID', 'FirstName', 'LastName', 'Email', 'Role', 'Status', 'EmailVerified', 'RegDatetime', 'LoginDatetime', 'LogoutDatetime') . " FROM users ORDER BY (Role = 'admin_pending') DESC, RegDatetime DESC, userID DESC")->fetchAll();
 } catch (PDOException $e) {
     error_log('Admin account listing failed: ' . $e->getMessage());
     http_response_code(503);

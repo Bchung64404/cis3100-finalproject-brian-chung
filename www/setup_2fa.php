@@ -11,7 +11,7 @@ $ga = new PHPGangsta_GoogleAuthenticator();
 $message = '';
 $messageType = 'danger';
 // 1. Fetch user email to populate the authenticator UI label
-$stmt = $pdo->prepare("SELECT Email, TotpSecret FROM users WHERE userID = ?");
+$stmt = $pdo->prepare('SELECT ' . user_columns('Email', 'TotpSecret') . ' FROM users WHERE userID = ?');
 $stmt->execute([$userId]);
 $user = $stmt->fetch();
 // 2. Generate a permanent secret key if one does not exist yet

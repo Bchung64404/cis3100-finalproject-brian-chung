@@ -30,10 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($errors === []) {
         try {
-            $stmt = $pdo->prepare("SELECT userID FROM users WHERE Email = ?");
+            $stmt = $pdo->prepare("SELECT userID FROM users WHERE LOWER(Email) = LOWER(?)");
             $stmt->execute([$email]);
 
-            if ($stmt->rowCount() > 0) {
+            if ($stmt->fetchColumn() !== false) {
                 $message = "An account with this email already exists. Sign in to continue."; $messageType = "danger";
             } else {
                 $hashedPass = password_hash($pass, PASSWORD_BCRYPT);
@@ -43,7 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insert = $pdo->prepare("INSERT INTO users (FirstName, LastName, Email, Password, Role, Status, EmailVerified, EmailVerificationToken, RegDatetime) VALUES (?, ?, ?, ?, ?, 0, 0, ?, NOW())");
                 $insert->execute([$first, $last, $email, $hashedPass, REGISTRATION_ROLE, $verificationToken]);
 
-                $verifyLink = "http://localhost:8080/verify_email.php?token=" . $verificationToken;
+                $appUrl = rtrim(getenv('APP_URL') ?: 'http://localhost:8080', '/');
+                $verifyLink = htmlspecialchars($appUrl . '/verify_email.php?token=' . $verificationToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                 $emailSubject = "Activate Your Docker Core Account Profile";
                 $safeFirst = htmlspecialchars($first, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                 $approvalNote = $adminRegistration ? '<p>Your administrator request is pending review. Verifying your email does not grant administrator access.</p>' : '';

@@ -5,7 +5,7 @@ if (!isset($_SESSION['userID'])) {
     header('Location: login.php');
     exit;
 }
-$stmt = $pdo->prepare('SELECT * FROM users WHERE userID = ?');
+$stmt = $pdo->prepare('SELECT ' . user_columns() . ' FROM users WHERE userID = ?');
 $stmt->execute([$_SESSION['userID']]);
 $profile = $stmt->fetch();
 if (!$profile) {

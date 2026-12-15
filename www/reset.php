@@ -9,12 +9,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $newPass = $_POST['new_password'];
 
     if (!empty($email) && !empty($newPass)) {
-        $stmt = $pdo->prepare("SELECT userID FROM users WHERE Email = ?");
+        $stmt = $pdo->prepare("SELECT userID FROM users WHERE LOWER(Email) = LOWER(?)");
         $stmt->execute([$email]);
 
-        if ($stmt->rowCount() > 0) {
+        if ($stmt->fetchColumn() !== false) {
             $newHash = password_hash($newPass, PASSWORD_BCRYPT);
-            $update  = $pdo->prepare("UPDATE users SET Password = ? WHERE Email = ?");
+            $update  = $pdo->prepare("UPDATE users SET Password = ? WHERE LOWER(Email) = LOWER(?)");
             $update->execute([$newHash, $email]);
 
             $message = "Your password has been updated. You can now sign in."; $messageType = "success";

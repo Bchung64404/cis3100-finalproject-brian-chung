@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/account_rules.php';
+require_once dirname(__DIR__) . '/database/users.php';
 
 /** Lock both accounts so concurrent revocations cannot remove the last admin. */
 function admin_change_role(PDO $pdo, int $actorId, int $targetId, string $action, string $requestedRole = ''): bool
@@ -9,7 +10,7 @@ function admin_change_role(PDO $pdo, int $actorId, int $targetId, string $action
     }
     $pdo->beginTransaction();
     try {
-        $stmt = $pdo->prepare('SELECT userID, Role, EmailVerified FROM users WHERE userID IN (?, ?) ORDER BY userID FOR UPDATE');
+        $stmt = $pdo->prepare('SELECT ' . user_columns('userID', 'Role', 'EmailVerified') . ' FROM users WHERE userID IN (?, ?) ORDER BY userID FOR UPDATE');
         $stmt->execute([$actorId, $targetId]);
         $accounts = [];
         foreach ($stmt->fetchAll() as $account) {

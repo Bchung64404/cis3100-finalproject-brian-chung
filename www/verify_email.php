@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || !empty($tokenParam)) {
     $token = !empty($tokenParam) ? trim($tokenParam) : trim($_POST['token']);
 
     if (!empty($token)) {
-        $stmt = $pdo->prepare("SELECT userID FROM users WHERE EmailVerificationToken = ?");
+        $stmt = $pdo->prepare('SELECT ' . user_columns('userID') . ' FROM users WHERE EmailVerificationToken = ?');
         $stmt->execute([$token]);
         $user = $stmt->fetch();
 

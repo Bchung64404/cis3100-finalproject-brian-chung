@@ -1,7 +1,54 @@
 <?php
+require_once __DIR__ . '/users.php';
+
+function database_driver(): string
+{
+    $driver = getenv('DB_DRIVER') ?: 'mysql';
+    if (!in_array($driver, ['mysql', 'pgsql'], true)) {
+        throw new RuntimeException('DB_DRIVER must be mysql or pgsql.');
+    }
+    return $driver;
+}
+
+function postgres_connection(): PDO
+{
+    $config = [];
+    foreach (['PGHOST', 'PGDATABASE', 'PGUSER', 'PGPASSWORD'] as $name) {
+        $value = getenv($name);
+        if ($value === false || $value === '') {
+            throw new RuntimeException("Missing required environment variable: $name");
+        }
+        $config[$name] = $value;
+    }
+    foreach (['PGHOST', 'PGDATABASE'] as $name) {
+        if (preg_match('/[;\x00-\x20]/', $config[$name]) || strpbrk($config[$name], "'\"\\") !== false) {
+            throw new RuntimeException("Invalid $name.");
+        }
+    }
+    $port = getenv('PGPORT') ?: '5432';
+    if (!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
+        throw new RuntimeException('PGPORT must be between 1 and 65535.');
+    }
+    $sslMode = getenv('PGSSLMODE') ?: 'prefer';
+    if (!in_array($sslMode, ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)) {
+        throw new RuntimeException('Invalid PGSSLMODE.');
+    }
+    $pdo = new PDO("pgsql:host={$config['PGHOST']};port=$port;dbname={$config['PGDATABASE']};sslmode=$sslMode;connect_timeout=5",
+        $config['PGUSER'], $config['PGPASSWORD'], [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+    $pdo->exec("SET client_encoding TO 'UTF8'");
+    $pdo->exec('SET search_path TO public');
+    return $pdo;
+}
 
 function database_connection(): PDO
 {
+    if (database_driver() === 'pgsql') {
+        return postgres_connection();
+    }
     $config = [];
 
     // Required in both local Docker and Google Cloud

@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $userPin = trim($_POST['pin']);
     $userId = $_SESSION['2fa_pending_userID'];
 
-    $stmt = $pdo->prepare("SELECT TotpSecret, FirstName, Role FROM users WHERE userID = ?");
+    $stmt = $pdo->prepare('SELECT ' . user_columns('TotpSecret', 'FirstName', 'Role') . ' FROM users WHERE userID = ?');
     $stmt->execute([$userId]);
     $user = $stmt->fetch();
 

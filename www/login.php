@@ -6,7 +6,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim($_POST['email'] ?? '');
     $pass = $_POST['password'] ?? '';
     if ($email !== '' && $pass !== '') {
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE Email = ?');
+        $stmt = $pdo->prepare('SELECT ' . user_columns() . ' FROM users WHERE LOWER(Email) = LOWER(?)');
         $stmt->execute([$email]);
         $user = $stmt->fetch();
         if ($user && password_verify($pass, $user['Password'])) {

@@ -53,6 +53,43 @@ services:
       retries: 12
     restart: unless-stopped
 
+  ai-worker:
+    build:
+      context: .
+      dockerfile: docker/worker/Dockerfile
+    image: smart-asset-worker:local
+    environment:
+      <<: *postgres-client
+      PGUSER: ${PG_WORKER_USER:?Set PG_WORKER_USER in .env}
+      PGPASSWORD: ${PG_WORKER_PASSWORD:?Set PG_WORKER_PASSWORD in .env}
+      ENV_MODE: local
+      ASSET_UPLOAD_DIR: /app/storage/uploads
+    volumes:
+      - final-uploads:/app/storage/uploads:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 256m
+    pids_limit: 64
+    stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(is_file('/tmp/asset-worker-heartbeat') && time() - filemtime('/tmp/asset-worker-heartbeat') < 90 ? 0 : 1);"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      php-app:
+        condition: service_healthy
+    restart: unless-stopped
+
   migrate:
     image: smart-asset-php:local
     build:
@@ -67,6 +104,8 @@ services:
       PGUSER: ${PG_MIGRATION_USER:?Set PG_MIGRATION_USER in .env}
       PGPASSWORD: ${PG_MIGRATION_PASSWORD:?Set PG_MIGRATION_PASSWORD in .env}
       PGAPP_USER: ${PGUSER:?Set PGUSER in .env}
+      PGWORKER_USER: ${PG_WORKER_USER:?Set PG_WORKER_USER in .env}
+      PGWORKER_PASSWORD: ${PG_WORKER_PASSWORD:?Set PG_WORKER_PASSWORD in .env}
     depends_on:
       postgres-db:
         condition: service_healthy

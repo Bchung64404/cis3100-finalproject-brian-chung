@@ -31,6 +31,15 @@ function asset_extensions(): array
         'application/pdf' => ['pdf'], 'audio/mpeg' => ['mp3'], 'audio/wav' => ['wav']];
 }
 
+function asset_normalize_mime($detected): ?string
+{
+    return match ($detected) {
+        'audio/x-wav', 'audio/wave', 'audio/vnd.wave' => 'audio/wav',
+        'audio/mp3', 'audio/x-mpeg' => 'audio/mpeg',
+        default => is_string($detected) ? $detected : null,
+    };
+}
+
 /** Validate the actual PHP upload and detected contents, not the browser MIME. */
 function validate_asset_upload(array $file): array
 {
@@ -56,11 +65,7 @@ function validate_asset_upload(array $file): array
     if ($size === false || $size < 1) { throw new InvalidArgumentException('Empty files cannot be uploaded.'); }
     if ($size > ASSET_MAX_BYTES) { throw new LengthException('Files must be 10 MiB or smaller.'); }
     $detected = (new finfo(FILEINFO_MIME_TYPE))->file($temporaryPath);
-    $mime = match ($detected) {
-        'audio/x-wav', 'audio/wave', 'audio/vnd.wave' => 'audio/wav',
-        'audio/mp3', 'audio/x-mpeg' => 'audio/mpeg',
-        default => $detected,
-    };
+    $mime = asset_normalize_mime($detected);
     $extensions = asset_extensions();
     $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
     if (!is_string($mime) || !isset($extensions[$mime]) || !in_array($extension, $extensions[$mime], true)) {
@@ -105,7 +110,8 @@ function create_asset(PDO $pdo, int $ownerId, array $file): int
 
 function list_assets(PDO $pdo, int $ownerId, ?int $before = null): array
 {
-    $sql = 'SELECT id, original_name, mime_type, size_bytes, status, created_at FROM assets WHERE owner_id = ?';
+    $sql = 'SELECT id, original_name, mime_type, size_bytes, status, created_at,
+        processing_attempts, processing_result, processing_error, processed_at FROM assets WHERE owner_id = ?';
     $parameters = [$ownerId];
     if ($before !== null) { $sql .= ' AND id < ?'; $parameters[] = $before; }
     $stmt = $pdo->prepare($sql . ' ORDER BY id DESC LIMIT ' . (ASSET_PAGE_SIZE + 1));

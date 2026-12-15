@@ -1,6 +1,7 @@
 db_data/
 .env
 backups/
+/storage/
 
 # Local validation and submission evidence (keep off GitHub).
 /tests/

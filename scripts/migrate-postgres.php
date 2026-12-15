@@ -5,6 +5,48 @@ if (PHP_SAPI !== 'cli') {
 }
 require_once dirname(__DIR__) . '/database/connection.php';
 
+function verify_postgres_assets(PDO $pdo): void
+{
+    $columns = $pdo->query("SELECT column_name, data_type, is_nullable, character_maximum_length, column_default, is_identity
+        FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'assets'")->fetchAll(PDO::FETCH_UNIQUE);
+    $expected = [
+        'id' => ['bigint', null], 'owner_id' => ['integer', null],
+        'original_name' => ['character varying', 255], 'storage_key' => ['character', 64],
+        'mime_type' => ['character varying', 100], 'size_bytes' => ['bigint', null],
+        'status' => ['character varying', 20], 'created_at' => ['timestamp with time zone', null],
+    ];
+    foreach ($expected as $name => $definition) {
+        $column = $columns[$name] ?? null;
+        if (!$column || $column['is_nullable'] !== 'NO' || [$column['data_type'], $column['character_maximum_length']] !== $definition) {
+            throw new RuntimeException("assets.$name differs from the required schema.");
+        }
+    }
+    if ($columns['id']['is_identity'] !== 'YES' || $columns['status']['column_default'] !== "'queued'::character varying"
+        || $columns['created_at']['column_default'] !== 'CURRENT_TIMESTAMP') {
+        throw new RuntimeException('Assets require generated IDs, queued defaults, and creation timestamps.');
+    }
+    $ownership = $pdo->query("SELECT COUNT(*) FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attname = 'owner_id'
+        JOIN pg_attribute u ON u.attrelid = c.confrelid AND u.attname = 'userid'
+        WHERE c.conrelid = 'public.assets'::regclass AND c.confrelid = 'public.users'::regclass
+        AND c.contype = 'f' AND c.conkey = ARRAY[a.attnum] AND c.confkey = ARRAY[u.attnum]
+        AND c.confdeltype = 'r' AND c.convalidated")->fetchColumn();
+    $constraints = $pdo->query("SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.assets'::regclass
+        AND convalidated")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $expectedConstraints = [
+        'assets_pkey' => 'PRIMARY KEY (id)',
+        'assets_storage_key_format' => "CHECK ((storage_key ~ '^[a-f0-9]{64}$'::text))",
+        'assets_size_limit' => 'CHECK (((size_bytes > 0) AND (size_bytes <= 10485760)))',
+        'assets_status_values' => "CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying])::text[])))",
+    ];
+    $uniqueKey = $pdo->query("SELECT COUNT(*) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attname = 'storage_key'
+        WHERE i.indrelid = 'public.assets'::regclass AND i.indisunique AND i.indisvalid
+        AND i.indnatts = 1 AND i.indkey::text = a.attnum::text")->fetchColumn();
+    if ((int) $ownership !== 1 || (int) $uniqueKey < 1 || array_diff_assoc($expectedConstraints, $constraints)) {
+        throw new RuntimeException('Assets require owner references, unique storage keys, and validation constraints.');
+    }
+}
+
 function verify_postgres_users(PDO $pdo): void
 {
     $columns = $pdo->query("SELECT column_name, data_type, is_nullable, character_maximum_length, column_default, is_identity
@@ -115,6 +157,7 @@ try {
         echo "Applied: $version (awaiting transaction commit)\n";
     }
     verify_postgres_users($pdo);
+    verify_postgres_assets($pdo);
     $appUser = getenv('PGAPP_USER');
     if (!$check && $appUser !== false && $appUser !== '') {
         $role = $pdo->prepare('SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = ?');
@@ -128,6 +171,8 @@ try {
         $pdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON users TO $quotedRole");
         $pdo->exec("GRANT USAGE, SELECT ON SEQUENCE users_userid_seq TO $quotedRole");
         $pdo->exec("GRANT SELECT ON schema_migrations TO $quotedRole");
+        $pdo->exec("GRANT SELECT, INSERT ON assets TO $quotedRole");
+        $pdo->exec("GRANT USAGE, SELECT ON SEQUENCE assets_id_seq TO $quotedRole");
     }
     if (!$check) {
         $pdo->commit();

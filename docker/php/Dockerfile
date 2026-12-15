@@ -6,6 +6,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/www
+COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+RUN mkdir -p /var/www/storage/uploads \
+    && chown www-data:www-data /var/www/storage/uploads \
+    && chmod 0700 /var/www/storage/uploads
 COPY www/ /var/www/html/
 COPY database/ /var/www/database/
 COPY scripts/ /var/www/scripts/

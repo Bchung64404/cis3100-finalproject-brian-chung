@@ -16,7 +16,7 @@ services:
       - "127.0.0.1:${FINAL_HTTP_PORT:-8081}:80"
     volumes:
       - ./www:/var/www/html:ro
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/final.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       php-app:
         condition: service_healthy
@@ -31,9 +31,12 @@ services:
       - ./www:/var/www/html:ro
       - ./database:/var/www/database:ro
       - ./scripts:/var/www/scripts:ro
+      - final-uploads:/var/www/storage/uploads
     environment:
       <<: *postgres-client
       APP_URL: ${FINAL_APP_URL:-http://localhost:8081}
+      ENV_MODE: local
+      ASSET_UPLOAD_DIR: /var/www/storage/uploads
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -90,3 +93,4 @@ services:
 
 volumes:
   final-postgres-data:
+  final-uploads:

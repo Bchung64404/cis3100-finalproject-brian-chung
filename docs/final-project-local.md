@@ -3,9 +3,9 @@
 This milestone runs the existing account portal on PostgreSQL before adding asset
 uploads. Registration, email verification, authenticator setup and sign-in,
 dashboard access, and administrator approval/revocation use the existing pages.
-The next completed milestone adds [private local uploads](local-uploads.md).
-Background workers, vector indexes, multi-stage/non-root application images,
-and cloud deployment are later implementation groups.
+The next completed milestones add [private local uploads](local-uploads.md) and
+[background file inspection](local-worker.md). Vector indexes, hardening of the
+web application image, and cloud deployment are later implementation groups.
 
 ## How the services start
 
@@ -22,6 +22,8 @@ port 8081 by default. The existing MySQL Compose file still serves the lab setup
    milestone also grants SELECT/INSERT on assets and use of its identity sequence.
 4. PHP uses the application login to check the schema before starting PHP-FPM.
 5. Nginx starts after PHP is healthy and forwards PHP requests to `php-app:9000`.
+6. `ai-worker` starts with its own restricted database login and reads committed
+   uploads through a read-only mount of the shared upload volume.
 
 No database port is published to the host. The local migration account is the
 PostgreSQL image's bootstrap superuser; it is supplied only to the database and
@@ -41,6 +43,8 @@ PGUSER=asset_app
 PGPASSWORD=<unique-application-password>
 PG_MIGRATION_USER=asset_migrator
 PG_MIGRATION_PASSWORD=<different-migration-password>
+PG_WORKER_USER=asset_worker
+PG_WORKER_PASSWORD=<different-worker-password-at-least-16-characters>
 FINAL_HTTP_PORT=8081
 FINAL_APP_URL=http://localhost:8081
 ```

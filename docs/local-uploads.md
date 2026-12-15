@@ -2,7 +2,8 @@
 
 Signed-in users can upload JPEG, PNG, WebP, PDF, MP3, and WAV files up to 10 MiB
 each, see their own uploads, and download the original bytes. New records are
-`queued`. Processing is not enabled in this milestone; the dashboard says so.
+`queued`. The subsequent [worker milestone](local-worker.md) now inspects these
+uploads; they remain queued while that separate service is stopped.
 
 ## Apply the update
 
@@ -85,7 +86,7 @@ Nginx's `/var/www/html` public root, and is not mounted in Nginx. PHP refuses a
 storage configuration inside a public directory.
 
 Uploads are enabled for the PostgreSQL local stack. The original MySQL dashboard
-does not query assets. Workers, AI, cloud storage/event delivery, previews,
+does not query assets. The local worker is documented separately. AI, cloud storage/event delivery, previews,
 search, deletion, and total storage quotas are later work.
 
 ## Validation

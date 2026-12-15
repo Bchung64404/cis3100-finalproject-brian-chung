@@ -1,6 +1,7 @@
 <?php
 require 'db.php';
 require_once __DIR__ . '/ui.php';
+require_once __DIR__ . '/asset_service.php';
 if (!isset($_SESSION['userID'])) {
     header('Location: login.php');
     exit;
@@ -14,6 +15,27 @@ if (!$profile) {
     exit;
 }
 $initial = preg_match('/^./us', $profile['FirstName'], $initialMatch) ? strtoupper($initialMatch[0]) : '';
+$showAssets = assets_enabled();
+$assetPage = ['rows' => [], 'next' => null];
+$assetError = '';
+$assetFlash = $_SESSION['asset_flash'] ?? '';
+unset($_SESSION['asset_flash']);
+if ($showAssets) {
+    if (empty($_SESSION['asset_csrf'])) { $_SESSION['asset_csrf'] = bin2hex(random_bytes(32)); }
+    $before = isset($_GET['before_asset']) && is_string($_GET['before_asset'])
+        ? filter_var($_GET['before_asset'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
+    if (isset($_GET['before_asset']) && ($before === null || $before === false)) {
+        http_response_code(400);
+        $assetError = 'Invalid file list page. Use Most recent files to return to the list.';
+    } else {
+        try {
+            $assetPage = list_assets($pdo, (int) $profile['userID'], $before);
+        } catch (PDOException $e) {
+            error_log('Asset listing failed: ' . $e->getMessage());
+            $assetError = 'Your file list is temporarily unavailable. Please try again later.';
+        }
+    }
+}
 ui_header('Your overview', $profile);
 ?>
 <main id="main-content" class="container dashboard-layout">
@@ -32,6 +54,52 @@ ui_header('Your overview', $profile);
             <dl class="detail-list mt-2"><div><dt>Last sign-in</dt><dd><?= ui_escape($profile['LoginDatetime'] ?? 'No sign-in recorded') ?></dd></div><div><dt>Previous sign-out</dt><dd><?= ui_escape($profile['LogoutDatetime'] ?? 'No sign-out recorded') ?></dd></div></dl>
         </div></section>
     </div>
+    <?php if ($showAssets): ?>
+    <section id="your-assets" class="surface-card mt-4">
+        <h2 class="mb-2">Your files</h2>
+        <p class="small text-secondary">Upload and download your files. Processing is currently unavailable; new uploads remain queued.</p>
+        <?php ui_alert($assetFlash, 'success'); ui_alert($assetError, 'warning'); ?>
+        <form action="upload.php" method="post" enctype="multipart/form-data" class="mb-4">
+            <input type="hidden" name="csrf" value="<?= ui_escape($_SESSION['asset_csrf']) ?>">
+            <div class="row g-3 align-items-end">
+                <div class="col-md"><label class="form-label" for="asset">Choose a file</label><input class="form-control" id="asset" name="asset" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.mp3,.wav" aria-describedby="asset-help" required></div>
+                <div class="col-md-auto"><button class="btn btn-primary" type="submit">Upload file</button></div>
+            </div>
+            <p class="form-text mb-0" id="asset-help">JPEG, PNG, WebP, PDF, MP3, or WAV. One file at a time, up to 10 MiB. Files are private to your account.</p>
+        </form>
+        <?php if ($assetError === '' && $assetPage['rows'] === []): ?>
+            <p class="text-secondary"><?= isset($_GET['before_asset']) ? 'No older files on this page.' : 'You have not uploaded any files yet.' ?></p>
+        <?php elseif ($assetPage['rows'] !== []): ?>
+            <div class="table-responsive d-none d-md-block"><table class="table align-middle">
+                <caption>Your uploads, newest first. Up to <?= ASSET_PAGE_SIZE ?> files per page.</caption>
+                <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Status</th><th scope="col">Uploaded</th><th scope="col">Action</th></tr></thead>
+                <tbody><?php foreach ($assetPage['rows'] as $asset): ?>
+                    <tr>
+                        <td class="text-break-anywhere"><span class="fw-semibold"><?= ui_escape($asset['original_name']) ?></span><br><span class="small text-secondary"><?= ui_escape($asset['mime_type']) ?></span></td>
+                        <td class="text-nowrap"><?= (int) $asset['size_bytes'] < 1048576 ? number_format((int) $asset['size_bytes'] / 1024, 1) . ' KiB' : number_format((int) $asset['size_bytes'] / 1048576, 2) . ' MiB' ?></td>
+                        <td><span class="badge rounded-pill text-bg-light border"><?= ui_escape(ucfirst($asset['status'])) ?></span></td>
+                        <td><span class="small"><?= ui_escape($asset['created_at']) ?></span></td>
+                        <td><a class="btn btn-outline-primary btn-sm" href="download.php?id=<?= (int) $asset['id'] ?>" aria-label="<?= ui_escape('Download ' . $asset['original_name']) ?>">Download</a></td>
+                    </tr>
+                <?php endforeach; ?></tbody>
+            </table></div>
+            <ul class="list-unstyled d-md-none mb-0" aria-label="Your uploads, newest first">
+                <?php foreach ($assetPage['rows'] as $asset): ?>
+                <li class="border-top pt-3 pb-3">
+                    <p class="fw-semibold text-break-anywhere mb-1"><?= ui_escape($asset['original_name']) ?></p>
+                    <p class="small text-secondary mb-2"><?= ui_escape($asset['mime_type']) ?> &middot; <?= (int) $asset['size_bytes'] < 1048576 ? number_format((int) $asset['size_bytes'] / 1024, 1) . ' KiB' : number_format((int) $asset['size_bytes'] / 1048576, 2) . ' MiB' ?></p>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><span class="badge rounded-pill text-bg-light border"><?= ui_escape(ucfirst($asset['status'])) ?></span><a class="btn btn-outline-primary btn-sm" href="download.php?id=<?= (int) $asset['id'] ?>" aria-label="<?= ui_escape('Download ' . $asset['original_name']) ?>">Download</a></div>
+                    <p class="small text-secondary text-break-anywhere mb-0">Uploaded: <?= ui_escape($asset['created_at']) ?></p>
+                </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+        <nav class="d-flex flex-wrap gap-3 mt-3" aria-label="File list pages">
+            <?php if (isset($_GET['before_asset'])): ?><a href="dashboard.php#your-assets">Most recent files</a><?php endif; ?>
+            <?php if ($assetPage['next'] !== null): ?><a href="dashboard.php?before_asset=<?= $assetPage['next'] ?>#your-assets">Older files</a><?php endif; ?>
+        </nav>
+    </section>
+    <?php endif; ?>
     <?php if ($profile['Role'] === 'admin'): ?><section class="surface-card mt-4 d-flex flex-wrap align-items-center justify-content-between gap-3"><div><h2 class="mb-1">Account administration</h2><p class="small text-secondary mb-0">Review accounts and manage access permissions.</p></div><a class="btn btn-outline-primary" href="admin.php">Open admin <?= ui_icon('arrow') ?></a></section><?php endif; ?>
 </main>
 <?php ui_footer(); ?>

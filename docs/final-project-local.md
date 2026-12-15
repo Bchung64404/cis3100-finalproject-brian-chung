@@ -3,8 +3,9 @@
 This milestone runs the existing account portal on PostgreSQL before adding asset
 uploads. Registration, email verification, authenticator setup and sign-in,
 dashboard access, and administrator approval/revocation use the existing pages.
-Uploads, background workers, vector indexes, multi-stage/non-root application
-images, and cloud deployment are later implementation groups.
+The next completed milestone adds [private local uploads](local-uploads.md).
+Background workers, vector indexes, multi-stage/non-root application images,
+and cloud deployment are later implementation groups.
 
 ## How the services start
 
@@ -17,7 +18,8 @@ port 8081 by default. The existing MySQL Compose file still serves the lab setup
 2. Once PostgreSQL is healthy, `migrate` runs the PostgreSQL migrations with the
    privileged migration account.
 3. The migration runner grants the application account CRUD access to `users`,
-   use of its identity sequence, and read access to migration history.
+   use of its identity sequence, and read access to migration history. The upload
+   milestone also grants SELECT/INSERT on assets and use of its identity sequence.
 4. PHP uses the application login to check the schema before starting PHP-FPM.
 5. Nginx starts after PHP is healthy and forwards PHP requests to `php-app:9000`.
 

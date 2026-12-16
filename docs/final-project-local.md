@@ -9,8 +9,9 @@ The next completed milestones add [private local uploads](local-uploads.md) and
 [storage interface and durable local events](storage-events.md), followed by the
 [GCS storage adapter and local authentication setup](cloud-storage.md) and the
 [local Pub/Sub consumer](pubsub-worker.md). The first AI section adds
-[Vertex image tagging](vertex-image-tags.md). PDF summaries, audio transcription,
-vector indexes, and cloud deployment are later implementation groups.
+[Vertex image tagging](vertex-image-tags.md), followed by
+[PDF summaries](vertex-pdf-summaries.md). Audio transcription, vector indexes,
+and cloud deployment are later implementation groups.
 
 ## How the services start
 

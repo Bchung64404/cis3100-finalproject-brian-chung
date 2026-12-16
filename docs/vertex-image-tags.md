@@ -1,5 +1,8 @@
 # Vertex AI foundation and image tagging
 
+After this section, [PDF summarization](vertex-pdf-summaries.md) uses the same SDK
+foundation and worker identity with its own enable flag.
+
 This section adds the document's image-tagging requirement using Google's native
 Vertex AI PHP SDK (`google/cloud-ai-platform`). PDF summaries and audio
 transcription are subsequent sections. Existing files keep their saved results;

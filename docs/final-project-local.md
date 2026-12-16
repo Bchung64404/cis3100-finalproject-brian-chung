@@ -14,7 +14,8 @@ The next completed milestones add [private local uploads](local-uploads.md) and
 [audio transcription](vertex-audio-transcription.md). The next database section
 adds the [pgvector storage foundation](pgvector-foundation.md) and
 [Vertex embedding generation](vertex-embeddings.md), followed by
-[HNSW indexes and text/image search](vector-search.md). Cloud deployment remains
+[HNSW indexes and text/image search](vector-search.md), then the
+[Cloud SQL database setup](cloud-sql.md). Cloud Run deployment remains
 a later group. Live AI acceptance
 tests require the documented Vertex permissions and model access.
 

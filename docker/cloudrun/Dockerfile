@@ -27,6 +27,9 @@ EXPOSE 8080
 
 FROM base AS web
 COPY www/ /var/www/html/
+RUN test -s /var/www/html/assets/vendor/bootstrap/bootstrap.min.css \
+    && test -s /var/www/html/assets/vendor/bootstrap/bootstrap.bundle.min.js \
+    && test -s /var/www/html/assets/app.css
 COPY docker/cloudrun/start-web.sh /usr/local/bin/start-web
 RUN chmod 0755 /usr/local/bin/start-web
 USER www-data

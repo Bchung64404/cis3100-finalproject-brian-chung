@@ -10,4 +10,4 @@ db_data
 storage
 tests
 docs
-vendor
+/vendor/

@@ -59,6 +59,12 @@ function inspect_local_asset(array $asset): array
                 $result['ai'] = vertex_pdf_summary($asset, $path);
                 $result['analysis_type'] = 'pdf_summary';
             }
+            if (($asset['storage_backend'] ?? 'local') === 'gcs' && in_array($asset['mime_type'], ['audio/mpeg', 'audio/wav'], true)
+                && getenv('VERTEX_AUDIO_TRANSCRIPTION') === '1') {
+                require_once __DIR__ . '/vertex.php';
+                $result['ai'] = vertex_audio_transcript($asset, $path);
+                $result['analysis_type'] = 'audio_transcript';
+            }
             return $result;
         });
     } catch (AssetStorageException $e) {

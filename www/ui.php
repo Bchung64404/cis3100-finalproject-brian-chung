@@ -115,6 +115,11 @@ function ui_asset_processing_details(array $asset): void
     if (is_string($result['ai']['summary'] ?? null)) {
         echo '<dt>AI PDF summary</dt><dd class="text-break-anywhere">' . nl2br(ui_escape($result['ai']['summary'])) . '</dd>';
     }
+    if (is_string($result['ai']['transcript'] ?? null)) {
+        $transcript = $result['ai']['transcript'];
+        echo '<dt>AI audio transcript</dt><dd class="text-break-anywhere">'
+            . ($transcript === '' ? 'No intelligible speech detected.' : nl2br(ui_escape($transcript))) . '</dd>';
+    }
     if (is_array($image)) {
         echo '<dt>Dimensions</dt><dd>' . (int) ($image['width'] ?? 0) . ' &times; ' . (int) ($image['height'] ?? 0) . ' pixels</dd>';
     } elseif (is_array($pdf)) {

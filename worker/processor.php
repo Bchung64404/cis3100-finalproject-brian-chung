@@ -1,8 +1,7 @@
 <?php
 require_once dirname(__DIR__) . '/www/asset_service.php';
 
-class PermanentProcessingFailure extends RuntimeException {}
-class RetryableProcessingFailure extends RuntimeException {}
+require_once dirname(__DIR__) . '/www/processing_errors.php';
 
 /** Launch fixed tools without a shell and bound both elapsed time and output. */
 function processor_command(array $command, float $timeout = 15.0): string

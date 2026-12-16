@@ -5,8 +5,9 @@ uploads. Registration, email verification, authenticator setup and sign-in,
 dashboard access, and administrator approval/revocation use the existing pages.
 The next completed milestones add [private local uploads](local-uploads.md) and
 [background file inspection](local-worker.md), followed by
-[non-root container runtimes](container-runtime.md). Vector indexes and cloud
-deployment are later implementation groups.
+[non-root container runtimes](container-runtime.md). Phase 2 begins with the
+[storage interface and durable local events](storage-events.md). Cloud storage,
+Pub/Sub, vector indexes, and cloud deployment are later implementation groups.
 
 ## How the services start
 

@@ -1,5 +1,10 @@
 # Phase 1, third milestone: background file inspection
 
+The current worker also uses the [Phase 2 durable event queue](storage-events.md).
+Claims now join pending events to eligible assets, and terminal results and event
+acknowledgments commit together. Follow that guide when upgrading an existing
+installation from migration 003.
+
 The `ai-worker` service now consumes queued uploads independently of browser
 requests. It performs local file inspection, storing a SHA-256 checksum and
 image dimensions, PDF page count, or audio duration/codec. It does not generate

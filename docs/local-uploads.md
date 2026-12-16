@@ -1,5 +1,9 @@
 # Phase 1, second milestone: private local uploads
 
+The current upload/download implementation uses the shared storage interface
+and transactional processing events described in [storage and events](storage-events.md).
+Files remain in the same private local volume.
+
 Signed-in users can upload JPEG, PNG, WebP, PDF, MP3, and WAV files up to 10 MiB
 each, see their own uploads, and download the original bytes. New records are
 `queued`. The subsequent [worker milestone](local-worker.md) now inspects these

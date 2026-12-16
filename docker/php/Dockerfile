@@ -7,7 +7,7 @@ FROM php:8.2-fpm-bookworm AS extensions
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev \
-    && docker-php-ext-install pdo_mysql pdo_pgsql
+    && docker-php-ext-install pdo_mysql pdo_pgsql bcmath
 
 FROM php:8.2-fpm-bookworm AS runtime
 RUN apt-get update \

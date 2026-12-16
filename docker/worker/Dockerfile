@@ -6,7 +6,7 @@ RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --no-
 FROM php:8.2-cli-bookworm AS extensions
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev \
-    && docker-php-ext-install pdo_pgsql pcntl
+    && docker-php-ext-install pdo_pgsql pcntl bcmath
 
 FROM php:8.2-cli-bookworm AS runtime
 RUN apt-get update \

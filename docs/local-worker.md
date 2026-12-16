@@ -1,5 +1,8 @@
 # Phase 1, third milestone: background file inspection
 
+For cloud files, the separate [Pub/Sub consumer](pubsub-worker.md) reuses this
+inspector and queue. The local `ai-worker` continues processing local assets.
+
 The current worker also uses the [Phase 2 durable event queue](storage-events.md).
 Claims now join pending events to eligible assets, and terminal results and event
 acknowledgments commit together. Follow that guide when upgrading an existing

@@ -1,5 +1,8 @@
 # Connect the local application to Google Cloud Storage
 
+After completing this storage checklist, follow [the Pub/Sub worker checklist](pubsub-worker.md)
+to enable cloud inspection. The two-file mode below remains useful for storage-only testing.
+
 Follow these steps in order. Your bucket and Pub/Sub notification already work;
 these steps give the application on your Windows computer access to the bucket.
 If a command fails, resolve that error before moving to the next step.

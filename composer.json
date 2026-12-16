@@ -4,6 +4,7 @@
     "type": "project",
     "require": {
         "php": "^8.2",
+        "google/cloud-ai-platform": "^1.0",
         "google/cloud-pubsub": "^2.0",
         "google/cloud-storage": "^2.0"
     },

@@ -108,6 +108,10 @@ function ui_asset_processing_details(array $asset): void
     $image = $result['image'] ?? null;
     $pdf = $result['pdf'] ?? null;
     $audio = $result['audio'] ?? null;
+    if (is_array($result['ai']['tags'] ?? null)) {
+        $tags = array_filter(array_slice($result['ai']['tags'], 0, 10), 'is_string');
+        echo '<dt>AI image tags</dt><dd>' . ui_escape(implode(', ', $tags)) . '</dd>';
+    }
     if (is_array($image)) {
         echo '<dt>Dimensions</dt><dd>' . (int) ($image['width'] ?? 0) . ' &times; ' . (int) ($image['height'] ?? 0) . ' pixels</dd>';
     } elseif (is_array($pdf)) {

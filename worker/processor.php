@@ -45,7 +45,16 @@ function inspect_local_asset(array $asset): array
     // Each attempt must see files restored by another process after an earlier failure.
     clearstatcache();
     try {
-        return asset_storage_for_record($asset)->withLocalFile($asset['storage_key'], fn($path) => inspect_asset_file($asset, $path));
+        return asset_storage_for_record($asset)->withLocalFile($asset['storage_key'], function ($path) use ($asset) {
+            $result = inspect_asset_file($asset, $path);
+            if (($asset['storage_backend'] ?? 'local') === 'gcs' && str_starts_with($asset['mime_type'], 'image/')
+                && getenv('VERTEX_IMAGE_TAGGING') === '1') {
+                require_once __DIR__ . '/vertex.php';
+                $result['ai'] = vertex_image_tags($asset, $path);
+                $result['analysis_type'] = 'image_tags';
+            }
+            return $result;
+        });
     } catch (AssetStorageException $e) {
         throw new RetryableProcessingFailure('The original file is temporarily unavailable.');
     }

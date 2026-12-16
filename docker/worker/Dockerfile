@@ -6,6 +6,7 @@ RUN apt-get update \
 FROM php:8.2-cli-bookworm AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq5 poppler-utils ffmpeg \
+    && apt-get purge -y --auto-remove $PHPIZE_DEPS \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=extensions /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/

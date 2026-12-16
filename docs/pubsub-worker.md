@@ -1,5 +1,8 @@
 # Connect the local worker to Pub/Sub
 
+After verifying this pipeline, follow [Vertex AI image tagging](vertex-image-tags.md)
+for the next section of the original project document.
+
 The Storage adapter and bucket notifications are already working. This section
 adds a separate pull subscription and a worker identity, then starts the consumer
 on your Windows computer. Cloud Run and AI analysis remain later sections.

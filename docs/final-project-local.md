@@ -13,8 +13,9 @@ The next completed milestones add [private local uploads](local-uploads.md) and
 [PDF summaries](vertex-pdf-summaries.md) and
 [audio transcription](vertex-audio-transcription.md). The next database section
 adds the [pgvector storage foundation](pgvector-foundation.md) and
-[Vertex embedding generation](vertex-embeddings.md). Vector indexes, semantic
-search, and cloud deployment are later groups. Live AI acceptance
+[Vertex embedding generation](vertex-embeddings.md), followed by
+[HNSW indexes and text/image search](vector-search.md). Cloud deployment remains
+a later group. Live AI acceptance
 tests require the documented Vertex permissions and model access.
 
 ## How the services start
@@ -130,7 +131,7 @@ PostgreSQL identity sequence. The runner refuses automatic adoption of an
 existing users table without migration history. It does not support `--baseline`.
 
 This first milestone introduces PostgreSQL. The linked later milestones add
-asset storage, pgvector, and embedding generation; vector search is still pending.
+asset storage, pgvector, embedding generation, and text/image vector search.
 The existing Cloud Run Dockerfile/pipeline still targets the MySQL lab application.
 
 ## Validation

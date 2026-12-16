@@ -2,7 +2,8 @@
 
 This section fills the existing `vector(768)` and `vector(1408)` fields through
 the native Vertex AI PHP SDK. Search controls and HNSW indexes remain the next
-section. Existing completed records are preserved and not automatically reprocessed.
+section, documented in [vector-search.md](vector-search.md). Existing completed
+records are preserved and not automatically reprocessed.
 
 **1. Check prerequisites**
 

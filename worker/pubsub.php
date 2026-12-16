@@ -27,7 +27,7 @@ function consume_pubsub_once(PDO $pdo, object $subscription, string $bucket, ?ca
     try { $messages = $subscription->pull(['maxMessages' => 1] + $options); }
     catch (Google\Cloud\Core\Exception\DeadlineExceededException $e) { return false; }
     foreach ($messages as $message) {
-        $subscription->modifyAckDeadline($message, 180, $options);
+        $subscription->modifyAckDeadline($message, 300, $options);
         $published = $message->publishTime();
         $outcome = handle_storage_notification($pdo, $message->attributes(), (string) $message->data(),
             $published instanceof DateTimeInterface ? $published->format(DateTimeInterface::RFC3339_EXTENDED) : '', $bucket, $inspect);

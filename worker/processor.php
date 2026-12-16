@@ -65,6 +65,12 @@ function inspect_local_asset(array $asset): array
                 $result['ai'] = vertex_audio_transcript($asset, $path);
                 $result['analysis_type'] = 'audio_transcript';
             }
+            if (($asset['storage_backend'] ?? 'local') === 'gcs' && getenv('VERTEX_EMBEDDINGS') === '1') {
+                require_once __DIR__ . '/embeddings.php';
+                $vectors = vertex_asset_embeddings($asset, $path, $result);
+                $result['embeddings'] = $vectors['metadata'];
+                $result['_vectors'] = ['text' => $vectors['text'], 'multimodal' => $vectors['multimodal']];
+            }
             return $result;
         });
     } catch (AssetStorageException $e) {

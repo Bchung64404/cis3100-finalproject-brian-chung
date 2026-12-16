@@ -3,6 +3,7 @@ require_once __DIR__ . '/processor.php';
 
 const WORKER_MAX_ATTEMPTS = 3;
 const WORKER_LEASE_SECONDS = 120;
+const WORKER_CLOUD_LEASE_SECONDS = 240;
 
 /** One atomic claim; locked jobs are skipped and expired claims can be recovered. */
 function claim_asset(PDO $pdo, ?string $eventId = null, string $backend = 'local'): ?array
@@ -30,13 +31,14 @@ function claim_asset(PDO $pdo, ?string $eventId = null, string $backend = 'local
         processing_started_at = CASE WHEN a.processing_attempts >= $max THEN a.processing_started_at ELSE CURRENT_TIMESTAMP END,
         processed_at = CASE WHEN a.processing_attempts >= $max THEN CURRENT_TIMESTAMP ELSE NULL END,
         processing_result = NULL,
+        text_embedding = NULL, multimodal_embedding = NULL,
         processing_error = CASE WHEN a.processing_attempts >= $max THEN 'Processing stopped after repeated interruptions.' ELSE NULL END
         FROM candidate c WHERE a.id = c.id RETURNING a.*),
     acknowledged AS (
         UPDATE asset_events e SET acknowledged_at = CURRENT_TIMESTAMP FROM claimed c
         WHERE e.asset_id = c.id AND c.status = 'failed' AND e.acknowledged_at IS NULL RETURNING e.id
     ) SELECT c.*, e.id AS event_id, e.payload AS event_payload FROM claimed c JOIN asset_events e ON e.asset_id = c.id");
-    $parameters[] = WORKER_LEASE_SECONDS . ' seconds'; $parameters[] = $token;
+    $parameters[] = ($backend === 'gcs' ? WORKER_CLOUD_LEASE_SECONDS : WORKER_LEASE_SECONDS) . ' seconds'; $parameters[] = $token;
     $stmt->execute($parameters);
     return $stmt->fetch() ?: null;
 }
@@ -44,16 +46,29 @@ function claim_asset(PDO $pdo, ?string $eventId = null, string $backend = 'local
 /** The token fences out a worker whose lease was reclaimed by another process. */
 function finish_asset(PDO $pdo, array $asset, ?array $result, ?string $error = null, bool $retryable = false): bool
 {
+    $vectors = $result['_vectors'] ?? ['text' => null, 'multimodal' => null];
+    if (!is_array($vectors) || count($vectors) !== 2 || array_diff(['text', 'multimodal'], array_keys($vectors))) {
+        throw new InvalidArgumentException('Invalid internal embedding result.');
+    }
+    if ($vectors['text'] !== null || $vectors['multimodal'] !== null) {
+        require_once __DIR__ . '/embeddings.php';
+        if ($vectors['text'] !== null) { $vectors['text'] = validated_embedding($vectors['text'], 768); }
+        if ($vectors['multimodal'] !== null) { $vectors['multimodal'] = validated_embedding($vectors['multimodal'], 1408); }
+    }
+    if ($result !== null) { unset($result['_vectors']); }
+    $textVector = $vectors['text'] === null ? null : json_encode($vectors['text'], JSON_THROW_ON_ERROR);
+    $multimodalVector = $vectors['multimodal'] === null ? null : json_encode($vectors['multimodal'], JSON_THROW_ON_ERROR);
     $retry = $result === null && $retryable && (int) $asset['processing_attempts'] < WORKER_MAX_ATTEMPTS;
     $status = $result !== null ? 'completed' : ($retry ? 'queued' : 'failed');
     $delay = $retry ? 5 * (2 ** ((int) $asset['processing_attempts'] - 1)) : 0;
     $pdo->beginTransaction();
     try {
         $stmt = $pdo->prepare("UPDATE assets SET status = ?, processing_result = CAST(? AS jsonb), processing_error = ?,
+            text_embedding = CAST(? AS public.vector), multimodal_embedding = CAST(? AS public.vector),
             processing_token = NULL, processed_at = CASE WHEN ? = 'queued' THEN NULL ELSE CURRENT_TIMESTAMP END,
             next_attempt_at = CURRENT_TIMESTAMP + CAST(? AS interval)
             WHERE id = ? AND status = 'processing' AND processing_token = ?");
-        $stmt->execute([$status, $result === null ? null : json_encode($result, JSON_THROW_ON_ERROR), $error, $status,
+        $stmt->execute([$status, $result === null ? null : json_encode($result, JSON_THROW_ON_ERROR), $error, $textVector, $multimodalVector, $status,
             $delay . ' seconds', $asset['id'], $asset['processing_token']]);
         if ($stmt->rowCount() !== 1) { $pdo->rollBack(); return false; }
         if ($status !== 'queued') {

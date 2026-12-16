@@ -4,6 +4,7 @@ services:
     environment:
       CLOUD_PROCESSING_ENABLED: "1"
       VERTEX_IMAGE_TAGGING: ${VERTEX_IMAGE_TAGGING:-0}
+      VERTEX_EMBEDDINGS: ${VERTEX_EMBEDDINGS:-0}
       VERTEX_PDF_SUMMARIES: ${VERTEX_PDF_SUMMARIES:-0}
       VERTEX_AUDIO_TRANSCRIPTION: ${VERTEX_AUDIO_TRANSCRIPTION:-0}
 
@@ -26,6 +27,8 @@ services:
       GCS_BUCKET: ${GCS_BUCKET:-project-d4e834ce-bfc0-4d01-9d9-smart-assets}
       PUBSUB_SUBSCRIPTION: ${PUBSUB_SUBSCRIPTION:-asset-processing}
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/worker-adc.json
+      VERTEX_EMBEDDINGS: ${VERTEX_EMBEDDINGS:-0}
+      VERTEX_EMBEDDING_LOCATION: ${VERTEX_EMBEDDING_LOCATION:-us-east1}
       VERTEX_AUDIO_TRANSCRIPTION: ${VERTEX_AUDIO_TRANSCRIPTION:-0}
       VERTEX_PDF_SUMMARIES: ${VERTEX_PDF_SUMMARIES:-0}
       VERTEX_IMAGE_TAGGING: ${VERTEX_IMAGE_TAGGING:-0}
@@ -46,9 +49,9 @@ services:
     init: true
     mem_limit: 256m
     pids_limit: 64
-    stop_grace_period: 120s
+    stop_grace_period: 240s
     healthcheck:
-      test: ["CMD", "php", "-r", "exit(is_file('/tmp/pubsub-worker-heartbeat') && time() - filemtime('/tmp/pubsub-worker-heartbeat') < 120 ? 0 : 1);"]
+      test: ["CMD", "php", "-r", "exit(is_file('/tmp/pubsub-worker-heartbeat') && time() - filemtime('/tmp/pubsub-worker-heartbeat') < 300 ? 0 : 1);"]
       interval: 10s
       timeout: 5s
       retries: 3

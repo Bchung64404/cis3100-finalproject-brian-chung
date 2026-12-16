@@ -11,8 +11,9 @@ The next completed milestones add [private local uploads](local-uploads.md) and
 [local Pub/Sub consumer](pubsub-worker.md). The first AI section adds
 [Vertex image tagging](vertex-image-tags.md), followed by
 [PDF summaries](vertex-pdf-summaries.md) and
-[audio transcription](vertex-audio-transcription.md). Vector indexes, semantic
-search, and cloud deployment are later implementation groups. Live AI acceptance
+[audio transcription](vertex-audio-transcription.md). The next database section
+adds the [pgvector storage foundation](pgvector-foundation.md). Embedding generation,
+vector indexes, semantic search, and cloud deployment are later groups. Live AI acceptance
 tests require the documented Vertex permissions and model access.
 
 ## How the services start

@@ -11,7 +11,12 @@ function asset_pubsub_subscription(): Google\Cloud\PubSub\Subscription
         throw new RuntimeException('A valid project and PUBSUB_SUBSCRIPTION ID are required.');
     }
     // Explicit REST transport: the non-root image does not require a gRPC extension.
-    $client = new Google\Cloud\PubSub\PubSubClient(['projectId' => $project, 'transport' => 'rest', 'logger' => false]);
+    $client = new Google\Cloud\PubSub\PubSubClient([
+        'projectId' => $project, 'transport' => 'rest', 'logger' => false,
+        // GAPIC resolves ADC before its generated client supplies default scopes.
+        // Impersonated ADC must request scopes when minting the service-account token.
+        'credentialsConfig' => ['scopes' => ['https://www.googleapis.com/auth/cloud-platform']],
+    ]);
     return $client->subscription($name);
 }
 

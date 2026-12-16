@@ -79,6 +79,13 @@ configuration. Application, worker, and migration usernames must all differ.
    no direct browser connection to the worker. Refreshing status makes a new
    normal dashboard request; it does not refresh the page automatically.
 
+The refresh control submits a GET form with a newly generated `refresh_assets`
+value on every rendered page, preserving the older-files cursor when present.
+The changed query forces a new document request even when already at the file
+section. Reusing the same URL and fragment can otherwise navigate within the
+existing document and retain stale statuses. The refresh value is only a
+navigation parameter; authentication and ownership checks remain in force.
+
 Local PostgreSQL polling is this phase's queue transport. Pub/Sub and cloud
 storage belong to the later event-driven phase.
 

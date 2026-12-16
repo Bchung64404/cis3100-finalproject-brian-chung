@@ -56,7 +56,15 @@ ui_header('Your overview', $profile);
     </div>
     <?php if ($showAssets): ?>
     <section id="your-assets" class="surface-card mt-4">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><h2 class="mb-0">Your files</h2><a class="btn btn-outline-primary btn-sm" href="<?= ui_escape('dashboard.php' . ($before ? '?before_asset=' . $before : '') . '#your-assets') ?>">Refresh status</a></div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h2 class="mb-0">Your files</h2>
+            <form method="get" action="dashboard.php#your-assets" class="mb-0">
+                <!-- Change the query on every submission to avoid fragment-only navigation. -->
+                <input type="hidden" name="refresh_assets" value="<?= bin2hex(random_bytes(8)) ?>">
+                <?php if ($before): ?><input type="hidden" name="before_asset" value="<?= (int) $before ?>"><?php endif; ?>
+                <button class="btn btn-outline-primary btn-sm" type="submit">Refresh status</button>
+            </form>
+        </div>
         <p class="small text-secondary">Files are inspected in the background. Refresh status to see the latest results. Completed means local file inspection; AI summaries are not available yet.</p>
         <?php ui_alert($assetFlash, 'success'); ui_alert($assetError, 'warning'); ?>
         <form action="upload.php" method="post" enctype="multipart/form-data" class="mb-4">

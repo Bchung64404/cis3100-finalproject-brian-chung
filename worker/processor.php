@@ -53,6 +53,12 @@ function inspect_local_asset(array $asset): array
                 $result['ai'] = vertex_image_tags($asset, $path);
                 $result['analysis_type'] = 'image_tags';
             }
+            if (($asset['storage_backend'] ?? 'local') === 'gcs' && $asset['mime_type'] === 'application/pdf'
+                && getenv('VERTEX_PDF_SUMMARIES') === '1') {
+                require_once __DIR__ . '/vertex.php';
+                $result['ai'] = vertex_pdf_summary($asset, $path);
+                $result['analysis_type'] = 'pdf_summary';
+            }
             return $result;
         });
     } catch (AssetStorageException $e) {

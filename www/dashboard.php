@@ -68,7 +68,12 @@ ui_header('Your overview', $profile);
         <?php if ((getenv('ENV_MODE') ?: 'local') === 'cloud' && getenv('CLOUD_PROCESSING_ENABLED') !== '1'): ?>
             <p class="small text-secondary">Cloud uploads can be downloaded immediately. Automatic cloud inspection is not available yet; new cloud files will remain queued.</p>
         <?php else: ?>
-            <p class="small text-secondary">Files are inspected in the background. Refresh status to see the latest results. <?= getenv('VERTEX_IMAGE_TAGGING') === '1' ? 'New cloud images also receive AI tags. PDF summaries and audio transcripts are not available yet.' : 'Completed means file inspection; AI summaries are not available yet.' ?></p>
+            <p class="small text-secondary">Files are inspected in the background. Refresh status to see the latest results.
+                <?php if (getenv('VERTEX_IMAGE_TAGGING') === '1'): ?>New cloud images also receive AI tags.<?php endif; ?>
+                <?php if (getenv('VERTEX_PDF_SUMMARIES') === '1'): ?>New cloud PDFs also receive AI summaries.<?php endif; ?>
+                <?php if (getenv('VERTEX_IMAGE_TAGGING') !== '1' && getenv('VERTEX_PDF_SUMMARIES') !== '1'): ?>Completed means file inspection; AI results are not enabled.<?php endif; ?>
+                Audio transcripts are not available yet.
+            </p>
         <?php endif; ?>
         <?php ui_alert($assetFlash, 'success'); ui_alert($assetError, 'warning'); ?>
         <form action="upload.php" method="post" enctype="multipart/form-data" class="mb-4">

@@ -65,9 +65,32 @@ function validated_audio_transcript(string $json): string
 
 function vertex_audio_transcript(array $asset, string $path, ?object $client = null): array
 {
-    $result = vertex_generate_result($asset, $path, 'audio_transcript', $client);
-    $transcript = validated_audio_transcript($result['json']); unset($result['json']);
-    return $result + ['transcript' => $transcript];
+    if (!in_array($asset['mime_type'], ['audio/mpeg', 'audio/wav'], true)) {
+        throw new PermanentProcessingFailure('The file type does not match the requested AI transcription.');
+    }
+    clearstatcache(true, $path);
+    $originalSize = @filesize($path);
+    if ($originalSize === false || $originalSize < 1 || $originalSize > ASSET_MAX_BYTES || $originalSize !== (int) $asset['size_bytes']) {
+        throw new RetryableProcessingFailure('The original audio could not be read for AI transcription.');
+    }
+    // Speech recognition does not need the original stereo/music bitrate. Only this
+    // private temporary representation changes; the stored original remains intact.
+    $prepared = tempnam(sys_get_temp_dir(), 'asset-speech-');
+    if ($prepared === false) { throw new RetryableProcessingFailure('Temporary audio storage is unavailable.'); }
+    try {
+        processor_command(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-protocol_whitelist', 'file', '-threads', '1',
+            '-i', $path, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', '-f', 'mp3',
+            '-fs', (string) (ASSET_MAX_BYTES + 1), '-threads', '1', $prepared]);
+        clearstatcache(true, $prepared);
+        $size = filesize($prepared);
+        if ($size === false || $size < 1 || $size >= ASSET_MAX_BYTES) {
+            throw new PermanentProcessingFailure('This recording is too large for transcription. Upload a shorter recording.');
+        }
+        $input = ['mime_type' => 'audio/mpeg', 'size_bytes' => $size];
+        $result = vertex_generate_result($input, $prepared, 'audio_transcript', $client);
+        $transcript = validated_audio_transcript($result['json']); unset($result['json']);
+        return $result + ['transcript' => $transcript];
+    } finally { if (is_file($prepared)) { unlink($prepared); } }
 }
 
 /** One shared native SDK path for the document's image, PDF, and audio tasks. */
@@ -155,8 +178,11 @@ function vertex_generate_result(array $asset, string $path, string $task, ?objec
         }
         return ['provider' => 'vertex_ai', 'model' => $model, 'location' => $location, 'json' => $text];
     } catch (Google\ApiCore\ApiException $e) {
-        if (in_array($e->getStatus(), ['PERMISSION_DENIED', 'UNAUTHENTICATED', 'NOT_FOUND', 'INVALID_ARGUMENT', 'FAILED_PRECONDITION'], true)
-            || in_array((int) $e->getCode(), [3, 5, 7, 9, 16, 400, 401, 403, 404], true)) {
+        if ($e->getStatus() === 'FAILED_PRECONDITION' || in_array((int) $e->getCode(), [9, 412], true)) {
+            throw new PermanentProcessingFailure('The AI service could not accept this file. Try a smaller file or shorter recording.', 0, $e);
+        }
+        if (in_array($e->getStatus(), ['PERMISSION_DENIED', 'UNAUTHENTICATED', 'NOT_FOUND', 'INVALID_ARGUMENT'], true)
+            || in_array((int) $e->getCode(), [3, 5, 7, 16, 400, 401, 403, 404], true)) {
             throw new PermanentProcessingFailure('AI analysis is unavailable. Verify the worker Vertex permissions and model configuration.', 0, $e);
         }
         throw new RetryableProcessingFailure('AI analysis is temporarily unavailable or rate limited.', 0, $e);

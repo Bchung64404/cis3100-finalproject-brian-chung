@@ -55,6 +55,11 @@ or `0`. Existing local files remain metadata-only.
    rather than inventing a transcript. This depends on model accuracy; review it.
 7. Confirm existing image tagging and PDF summaries still work when enabled.
 
+Speech is **not required** for an accepted MP3/WAV upload. The spoken sentence
+above makes transcription accuracy easy to check. Instrumental music or silence
+should complete with **No intelligible speech detected** when the model returns
+an empty transcript; this is a valid result, not a permissions error.
+
 ```powershell
 docker compose -f docker-compose.final.yml -f docker-compose.gcs.yml -f docker-compose.pubsub.yml logs --tail=30 pubsub-worker
 ```
@@ -72,8 +77,11 @@ remain visible.
 2. `worker/processor.php` validates the original audio and extracts duration,
    codec, and checksum using the existing tools. Enabled cloud MP3/WAV records
    then call `vertex_audio_transcript()` in `worker/vertex.php`.
-3. The shared native SDK path sends those exact bytes inline with canonical
-   `audio/mpeg` or `audio/wav` MIME. The prompt asks for speech in the original
+3. The transcription wrapper prepares a private mono 16 kHz, 32 kbps MP3 copy
+   using the existing `ffmpeg` tool, reducing large stereo/music payloads before
+   the native SDK sends it inline as `audio/mpeg`. This temporary speech-oriented
+   representation is removed even when the model call fails. The uploaded
+   original and its metadata/checksum remain unchanged. The prompt asks for speech in the original
    language, not a summary or translation, and treats spoken instructions as
    content. It requests an empty transcript for no intelligible speech.
 4. A structured JSON schema requires only a `transcript` string. Validation
@@ -96,15 +104,19 @@ transcript. Chunked long-recording processing is outside this section.
 
 **Validation**
 
-The combined image/PDF/audio native SDK suite passes 64 checks. Audio coverage
-includes actual MP3 and WAV request bytes, JSON schema, Unicode, silence,
+The combined image/PDF/audio native SDK suite covers prepared MP3/WAV request
+audio, mono/sample-rate conversion, temporary-file cleanup, JSON schema, Unicode, silence,
 malformed/oversized/truncated output, task/MIME isolation, and safe rendering.
 Queue tests verify transcript plus metadata persistence, valid empty results,
 and pending retries without partial transcripts. Existing upload, account,
 worker, event, and Pub/Sub checks also run in disposable databases. Local
 harnesses remain ignored under `tests/`.
 
-Live transcription accuracy is pending the Vertex permission setup and a fresh
-spoken-audio test above. This section does not claim a successful live model call.
+A live generated non-speech MP3 matching the failed music upload's duration and
+bitrate reproduced a Google request rejection before preparation. With the smaller
+speech representation it completed with an empty transcript. The request-rejection
+message now distinguishes this condition from an actual IAM/model-access error.
+A fresh upload of the user's recording and a spoken-audio accuracy test are still
+needed; synthetic tests do not establish transcription accuracy on real recordings.
 
 Reference: [Google audio understanding and transcription](https://docs.cloud.google.com/gemini/platform/models/capabilities/audio-understanding).

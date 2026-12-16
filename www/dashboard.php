@@ -72,6 +72,7 @@ ui_header('Your overview', $profile);
                 <?php if (getenv('VERTEX_IMAGE_TAGGING') === '1'): ?>New cloud images also receive AI tags.<?php endif; ?>
                 <?php if (getenv('VERTEX_PDF_SUMMARIES') === '1'): ?>New cloud PDFs also receive AI summaries.<?php endif; ?>
                 <?php if (getenv('VERTEX_AUDIO_TRANSCRIPTION') === '1'): ?>New cloud audio files also receive AI transcripts.<?php endif; ?>
+                <?php if (getenv('VERTEX_EMBEDDINGS') === '1'): ?>AI results and embedding status appear in file details when processing completes.<?php endif; ?>
                 <?php if (getenv('VERTEX_IMAGE_TAGGING') !== '1' && getenv('VERTEX_PDF_SUMMARIES') !== '1' && getenv('VERTEX_AUDIO_TRANSCRIPTION') !== '1'): ?>Completed means file inspection; AI results are not enabled.<?php endif; ?>
             </p>
         <?php endif; ?>

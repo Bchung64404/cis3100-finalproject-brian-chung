@@ -108,6 +108,11 @@ function ui_asset_processing_details(array $asset): void
     $image = $result['image'] ?? null;
     $pdf = $result['pdf'] ?? null;
     $audio = $result['audio'] ?? null;
+    if (($result['embeddings']['state'] ?? '') === 'generated') {
+        echo '<dt>Embeddings</dt><dd>Generated</dd>';
+    } elseif (($result['embeddings']['state'] ?? '') === 'no_speech') {
+        echo '<dt>Embeddings</dt><dd>Not generated: no intelligible speech.</dd>';
+    }
     if (is_array($result['ai']['tags'] ?? null)) {
         $tags = array_filter(array_slice($result['ai']['tags'], 0, 10), 'is_string');
         echo '<dt>AI image tags</dt><dd>' . ui_escape(implode(', ', $tags)) . '</dd>';

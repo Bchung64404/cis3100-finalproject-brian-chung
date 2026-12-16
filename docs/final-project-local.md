@@ -4,8 +4,9 @@ This milestone runs the existing account portal on PostgreSQL before adding asse
 uploads. Registration, email verification, authenticator setup and sign-in,
 dashboard access, and administrator approval/revocation use the existing pages.
 The next completed milestones add [private local uploads](local-uploads.md) and
-[background file inspection](local-worker.md). Vector indexes, hardening of the
-web application image, and cloud deployment are later implementation groups.
+[background file inspection](local-worker.md), followed by
+[non-root container runtimes](container-runtime.md). Vector indexes and cloud
+deployment are later implementation groups.
 
 ## How the services start
 
@@ -21,7 +22,8 @@ port 8081 by default. The existing MySQL Compose file still serves the lab setup
    use of its identity sequence, and read access to migration history. The upload
    milestone also grants SELECT/INSERT on assets and use of its identity sequence.
 4. PHP uses the application login to check the schema before starting PHP-FPM.
-5. Nginx starts after PHP is healthy and forwards PHP requests to `php-app:9000`.
+5. Non-root Nginx starts after PHP is healthy, listens on internal port 8080,
+   and forwards PHP requests to `php-app:9000`. Host port 8081 is unchanged.
 6. `ai-worker` starts with its own restricted database login and reads committed
    uploads through a read-only mount of the shared upload volume.
 

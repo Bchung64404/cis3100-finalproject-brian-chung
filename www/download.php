@@ -11,13 +11,16 @@ if ($id === false) { http_response_code(404); exit('File not found.'); }
 try {
     $asset = owned_asset($pdo, (int) $profile['userID'], $id);
     if (!$asset) { http_response_code(404); exit('File not found.'); }
-    $path = asset_download_path($asset['storage_key']);
     $extensions = asset_extensions();
-    if (!isset($extensions[$asset['mime_type']]) || filesize($path) !== (int) $asset['size_bytes']) {
+    if (!isset($extensions[$asset['mime_type']])) {
         throw new RuntimeException('Stored asset metadata does not match the file.');
     }
-    $stream = @fopen($path, 'rb');
-    if ($stream === false) { throw new RuntimeException('Could not open stored asset.'); }
+    $stream = asset_storage_for_record($asset)->openRead($asset['storage_key']);
+    $information = fstat($stream);
+    if ($information === false || $information['size'] !== (int) $asset['size_bytes']) {
+        fclose($stream);
+        throw new RuntimeException('Stored asset metadata does not match the file.');
+    }
 } catch (Throwable $e) {
     error_log('Asset download failed: ' . $e->getMessage());
     http_response_code(503); exit('This file is temporarily unavailable. Please try again later.');

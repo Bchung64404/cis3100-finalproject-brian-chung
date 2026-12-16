@@ -27,6 +27,7 @@ while (!$stopping) {
             $pdo->exec("SET statement_timeout TO '10s'");
             $pdo->exec("SET lock_timeout TO '5s'");
             $pdo->query('SELECT id, processing_token, processing_result FROM assets LIMIT 0');
+            $pdo->query('SELECT id, asset_id, payload, acknowledged_at FROM asset_events LIMIT 0');
             asset_storage_directory();
         }
         $worked = process_next_asset($pdo);

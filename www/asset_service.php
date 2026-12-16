@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/asset_storage.php';
 
 const ASSET_MAX_BYTES = 10 * 1024 * 1024;
 const ASSET_PAGE_SIZE = 20;
@@ -6,23 +7,6 @@ const ASSET_PAGE_SIZE = 20;
 function assets_enabled(): bool
 {
     return database_driver() === 'pgsql' && (getenv('ENV_MODE') ?: 'local') === 'local';
-}
-
-/** A private directory provisioned by the container; never create it from input. */
-function asset_storage_directory(): string
-{
-    $directory = realpath(getenv('ASSET_UPLOAD_DIR') ?: dirname(__DIR__) . '/storage/uploads');
-    if ($directory === false || !is_dir($directory)) {
-        throw new RuntimeException('Private upload storage is unavailable.');
-    }
-    foreach ([dirname(__DIR__) . '/www', dirname(__DIR__) . '/html', $_SERVER['DOCUMENT_ROOT'] ?? ''] as $publicPath) {
-        if ($publicPath === '') { continue; }
-        $publicRoot = realpath($publicPath);
-        if ($publicRoot !== false && ($directory === $publicRoot || str_starts_with($directory, $publicRoot . DIRECTORY_SEPARATOR))) {
-            throw new RuntimeException('Upload storage must be outside the public directory.');
-        }
-    }
-    return $directory;
 }
 
 function asset_extensions(): array
@@ -84,26 +68,25 @@ function validate_asset_upload(array $file): array
 function create_asset(PDO $pdo, int $ownerId, array $file): int
 {
     $upload = validate_asset_upload($file);
-    $directory = asset_storage_directory();
+    $storage = asset_storage_for_upload();
     $key = bin2hex(random_bytes(32));
-    $path = $directory . DIRECTORY_SEPARATOR . $key;
-    $reservation = @fopen($path, 'xb');
-    if ($reservation === false) { throw new RuntimeException('Could not reserve private upload storage.'); }
-    fclose($reservation);
+    $stored = false;
     try {
         $pdo->beginTransaction();
-        if (!@move_uploaded_file($upload['temporary_path'], $path) || !@chmod($path, 0600)) {
-            throw new RuntimeException('Could not store the uploaded file.');
-        }
-        $stmt = $pdo->prepare('INSERT INTO assets (owner_id, original_name, storage_key, mime_type, size_bytes)
-            VALUES (?, ?, ?, ?, ?) RETURNING id');
-        $stmt->execute([$ownerId, $upload['original_name'], $key, $upload['mime_type'], $upload['size_bytes']]);
+        $storage->storeUpload($key, $upload['temporary_path']);
+        $stored = true;
+        $stmt = $pdo->prepare('INSERT INTO assets (owner_id, original_name, storage_key, mime_type, size_bytes, storage_backend)
+            VALUES (?, ?, ?, ?, ?, ?) RETURNING id');
+        $stmt->execute([$ownerId, $upload['original_name'], $key, $upload['mime_type'], $upload['size_bytes'], $storage->backend()]);
         $id = (int) $stmt->fetchColumn();
         $pdo->commit();
         return $id;
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
-        if (is_file($path) && !@unlink($path)) { error_log('Could not clean up uncommitted upload ' . $key); }
+        if ($stored) {
+            try { $storage->remove($key); }
+            catch (AssetStorageException $cleanup) { error_log('Could not clean up uncommitted upload ' . $key); }
+        }
         throw $e;
     }
 }
@@ -124,15 +107,12 @@ function list_assets(PDO $pdo, int $ownerId, ?int $before = null): array
 
 function owned_asset(PDO $pdo, int $ownerId, int $assetId): ?array
 {
-    $stmt = $pdo->prepare('SELECT id, original_name, storage_key, mime_type, size_bytes FROM assets WHERE id = ? AND owner_id = ?');
+    $stmt = $pdo->prepare('SELECT id, original_name, storage_backend, storage_key, mime_type, size_bytes FROM assets WHERE id = ? AND owner_id = ?');
     $stmt->execute([$assetId, $ownerId]);
     return $stmt->fetch() ?: null;
 }
 
 function asset_download_path(string $key): string
 {
-    if (!preg_match('/^[a-f0-9]{64}$/D', $key)) { throw new RuntimeException('Invalid stored asset key.'); }
-    $path = asset_storage_directory() . DIRECTORY_SEPARATOR . $key;
-    if (is_link($path) || !is_file($path)) { throw new RuntimeException('Stored asset is unavailable.'); }
-    return $path;
+    return (new LocalAssetStorage())->existingPath($key);
 }

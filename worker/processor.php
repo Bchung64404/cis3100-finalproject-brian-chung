@@ -44,8 +44,15 @@ function inspect_local_asset(array $asset): array
 {
     // Each attempt must see files restored by another process after an earlier failure.
     clearstatcache();
-    try { $path = asset_download_path($asset['storage_key']); }
-    catch (RuntimeException $e) { throw new RetryableProcessingFailure('The original file is temporarily unavailable.'); }
+    try {
+        return asset_storage_for_record($asset)->withLocalFile($asset['storage_key'], fn($path) => inspect_asset_file($asset, $path));
+    } catch (AssetStorageException $e) {
+        throw new RetryableProcessingFailure('The original file is temporarily unavailable.');
+    }
+}
+
+function inspect_asset_file(array $asset, string $path): array
+{
     $size = @filesize($path);
     if ($size === false || !is_readable($path)) { throw new RetryableProcessingFailure('The original file is temporarily unreadable.'); }
     if ($size < 1 || $size > ASSET_MAX_BYTES || $size !== (int) $asset['size_bytes']) {

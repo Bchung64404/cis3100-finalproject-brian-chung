@@ -35,13 +35,22 @@ function provision_postgres_worker(PDO $pdo): void
         OR has_table_privilege(?, 'assets', 'INSERT,DELETE,TRUNCATE')
         OR has_column_privilege(?, 'assets', 'owner_id', 'UPDATE')
         OR has_column_privilege(?, 'assets', 'storage_key', 'UPDATE')
+        OR has_column_privilege(?, 'assets', 'storage_backend', 'UPDATE')
+        OR has_table_privilege(?, 'asset_events', 'INSERT,DELETE,TRUNCATE')
+        OR has_column_privilege(?, 'asset_events', 'payload', 'UPDATE')
+        OR has_column_privilege(?, 'asset_events', 'asset_id', 'UPDATE')
+        OR has_column_privilege(?, 'asset_events', 'id', 'UPDATE')
+        OR has_column_privilege(?, 'asset_events', 'event_type', 'UPDATE')
+        OR has_column_privilege(?, 'asset_events', 'created_at', 'UPDATE')
         OR has_schema_privilege(?, 'public', 'CREATE')");
-    $access->execute([$worker, $worker, $worker, $worker, $worker]);
+    $access->execute(array_fill(0, 12, $worker));
     if ($access->fetchColumn()) { throw new RuntimeException('The worker login has unexpected account, upload, or schema privileges.'); }
     $database = '"' . str_replace('"', '""', $pdo->query('SELECT current_database()')->fetchColumn()) . '"';
     $pdo->exec("GRANT CONNECT ON DATABASE $database TO $quotedWorker");
     $pdo->exec("GRANT USAGE ON SCHEMA public TO $quotedWorker");
     $pdo->exec("GRANT SELECT ON assets, schema_migrations TO $quotedWorker");
+    $pdo->exec("GRANT SELECT ON asset_events TO $quotedWorker");
+    $pdo->exec("GRANT UPDATE (acknowledged_at) ON asset_events TO $quotedWorker");
     $pdo->exec("GRANT UPDATE (status, processing_attempts, processing_token, processing_started_at, processed_at,
         next_attempt_at, processing_result, processing_error) ON assets TO $quotedWorker");
 }
@@ -55,6 +64,7 @@ function verify_postgres_assets(PDO $pdo): void
         'original_name' => ['character varying', 255], 'storage_key' => ['character', 64],
         'mime_type' => ['character varying', 100], 'size_bytes' => ['bigint', null],
         'status' => ['character varying', 20], 'created_at' => ['timestamp with time zone', null],
+        'storage_backend' => ['character varying', 20],
     ];
     foreach ($expected as $name => $definition) {
         $column = $columns[$name] ?? null;
@@ -99,12 +109,40 @@ function verify_postgres_assets(PDO $pdo): void
         'assets_attempts_nonnegative' => 'CHECK ((processing_attempts >= 0))',
         'assets_processing_token_format' => "CHECK (((processing_token IS NULL) OR ((processing_token)::text ~ '^[a-f0-9]{64}$'::text)))",
         'assets_processing_result_object' => "CHECK (((processing_result IS NULL) OR (jsonb_typeof(processing_result) = 'object'::text)))",
+        'assets_storage_backend_supported' => "CHECK (((storage_backend)::text = 'local'::text))",
     ];
     $uniqueKey = $pdo->query("SELECT COUNT(*) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attname = 'storage_key'
         WHERE i.indrelid = 'public.assets'::regclass AND i.indisunique AND i.indisvalid
         AND i.indnatts = 1 AND i.indkey::text = a.attnum::text")->fetchColumn();
     if ((int) $ownership !== 1 || (int) $uniqueKey < 1 || array_diff_assoc($expectedConstraints, $constraints)) {
         throw new RuntimeException('Assets require owner references, unique storage keys, and validation constraints.');
+    }
+}
+
+function verify_postgres_asset_events(PDO $pdo): void
+{
+    // Catalog metadata is visible to the web login without granting access to event payloads.
+    $columns = $pdo->query("SELECT a.attname AS column_name, format_type(a.atttypid, NULL) AS data_type,
+        CASE WHEN a.attnotnull THEN 'NO' ELSE 'YES' END AS is_nullable,
+        CASE WHEN t.typname = 'varchar' THEN a.atttypmod - 4 ELSE NULL END AS character_maximum_length
+        FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid
+        WHERE a.attrelid = 'public.asset_events'::regclass AND a.attnum > 0 AND NOT a.attisdropped")->fetchAll(PDO::FETCH_UNIQUE);
+    foreach (['id' => ['uuid', 'NO', null], 'asset_id' => ['bigint', 'NO', null],
+        'event_type' => ['character varying', 'NO', 40], 'payload' => ['jsonb', 'NO', null],
+        'created_at' => ['timestamp with time zone', 'NO', null], 'acknowledged_at' => ['timestamp with time zone', 'YES', null]] as $name => $definition) {
+        $column = $columns[$name] ?? null;
+        if (!$column || [$column['data_type'], $column['is_nullable'], $column['character_maximum_length']] !== $definition) {
+            throw new RuntimeException("asset_events.$name differs from the required event schema.");
+        }
+    }
+    $trigger = $pdo->query("SELECT COUNT(*) FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+        WHERE t.tgrelid = 'public.assets'::regclass AND t.tgname = 'asset_uploaded_event'
+        AND NOT t.tgisinternal AND t.tgenabled = 'O' AND t.tgtype = 5
+        AND p.proname = 'enqueue_asset_uploaded' AND p.prosecdef")->fetchColumn();
+    $unique = $pdo->query("SELECT COUNT(*) FROM pg_constraint WHERE conrelid = 'public.asset_events'::regclass
+        AND contype = 'u' AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = 'public.asset_events'::regclass AND attname = 'asset_id')]")->fetchColumn();
+    if ((int) $trigger !== 1 || (int) $unique !== 1) {
+        throw new RuntimeException('Assets require an active transactional event trigger and one event per asset.');
     }
 }
 
@@ -219,6 +257,7 @@ try {
     }
     verify_postgres_users($pdo);
     verify_postgres_assets($pdo);
+    verify_postgres_asset_events($pdo);
     $appUser = getenv('PGAPP_USER');
     if (!$check && $appUser !== false && $appUser !== '') {
         $role = $pdo->prepare('SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = ?');

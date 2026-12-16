@@ -14,6 +14,7 @@ WORKDIR /app
 COPY database/ /app/database/
 COPY worker/ /app/worker/
 COPY www/asset_service.php /app/www/asset_service.php
+COPY www/asset_storage.php /app/www/asset_storage.php
 RUN mkdir -p /app/storage/uploads \
     && chown www-data:www-data /app/storage/uploads \
     && chmod 0700 /app/storage/uploads

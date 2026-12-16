@@ -1,5 +1,8 @@
 # Vertex AI PDF summaries
 
+The next section, [audio transcription](vertex-audio-transcription.md), reuses
+this Vertex foundation with its own enable flag.
+
 This section adds the original document's PDF summarization requirement. It uses
 the same native Vertex AI SDK, worker identity, model settings, Pub/Sub queue,
 and owner-only file details as image tagging. No new service, dependency, or

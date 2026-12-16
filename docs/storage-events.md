@@ -1,5 +1,9 @@
 # Phase 2, first milestone: storage interface and durable local events
 
+For the current GCS implementation and authentication steps, see
+[private Google Cloud Storage](cloud-storage.md). This page describes the first
+milestone's local event foundation.
+
 This milestone prepares the existing local application for cloud storage and
 event delivery. Uploads still use the private Docker volume; processing events
 now live in PostgreSQL. Google Cloud Storage, Pub/Sub, cloud mode, and Vertex AI

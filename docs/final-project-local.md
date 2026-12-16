@@ -6,8 +6,9 @@ dashboard access, and administrator approval/revocation use the existing pages.
 The next completed milestones add [private local uploads](local-uploads.md) and
 [background file inspection](local-worker.md), followed by
 [non-root container runtimes](container-runtime.md). Phase 2 begins with the
-[storage interface and durable local events](storage-events.md). Cloud storage,
-Pub/Sub, vector indexes, and cloud deployment are later implementation groups.
+[storage interface and durable local events](storage-events.md), followed by the
+[GCS storage adapter and local authentication setup](cloud-storage.md). The
+Pub/Sub consumer, vector indexes, and cloud deployment are later implementation groups.
 
 ## How the services start
 

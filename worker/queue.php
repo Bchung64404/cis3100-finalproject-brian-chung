@@ -5,18 +5,21 @@ const WORKER_MAX_ATTEMPTS = 3;
 const WORKER_LEASE_SECONDS = 120;
 
 /** One atomic claim; locked jobs are skipped and expired claims can be recovered. */
-function claim_asset(PDO $pdo, ?string $eventId = null): ?array
+function claim_asset(PDO $pdo, ?string $eventId = null, string $backend = 'local'): ?array
 {
+    if (!in_array($backend, ['local', 'gcs'], true) || ($backend === 'gcs' && $eventId === null)) {
+        throw new InvalidArgumentException('Cloud claims require a matched notification event.');
+    }
     if ($eventId !== null && !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $eventId)) {
         throw new InvalidArgumentException('Invalid asset event ID.');
     }
     $eventFilter = $eventId === null ? '' : ' AND e.id = CAST(? AS uuid)';
-    $parameters = $eventId === null ? [] : [$eventId];
+    $parameters = $eventId === null ? [$backend] : [$backend, $eventId];
     $token = bin2hex(random_bytes(32));
     $max = WORKER_MAX_ATTEMPTS;
     $stmt = $pdo->prepare("WITH candidate AS (
         SELECT a.id FROM assets a JOIN asset_events e ON e.asset_id = a.id
-        WHERE e.acknowledged_at IS NULL AND a.storage_backend = 'local' $eventFilter AND (
+        WHERE e.acknowledged_at IS NULL AND a.storage_backend = ? $eventFilter AND (
            (a.status = 'queued' AND a.next_attempt_at <= CURRENT_TIMESTAMP)
            OR (a.status = 'processing' AND a.processing_started_at <= CURRENT_TIMESTAMP - CAST(? AS interval)))
         ORDER BY a.next_attempt_at, a.id FOR UPDATE OF a SKIP LOCKED LIMIT 1
@@ -66,38 +69,44 @@ function finish_asset(PDO $pdo, array $asset, ?array $result, ?string $error = n
     }
 }
 
-function worker_log(string $event, ?int $assetId = null, ?string $errorCode = null, ?string $eventId = null): void
+function worker_log(string $event, ?int $assetId = null, ?string $errorCode = null, ?string $eventId = null, ?string $messageId = null): void
 {
-    echo json_encode(['time' => gmdate('c'), 'event' => $event, 'asset_id' => $assetId, 'error_code' => $errorCode, 'event_id' => $eventId], JSON_THROW_ON_ERROR) . "\n";
+    echo json_encode(['time' => gmdate('c'), 'event' => $event, 'asset_id' => $assetId, 'error_code' => $errorCode, 'event_id' => $eventId, 'message_id' => $messageId], JSON_THROW_ON_ERROR) . "\n";
 }
 
 function process_next_asset(PDO $pdo): bool
 {
     $asset = claim_asset($pdo);
     if (!$asset) { return false; }
+    process_claimed_asset($pdo, $asset);
+    return true;
+}
+
+/** Shared by local polling and notification delivery; completion remains fenced. */
+function process_claimed_asset(PDO $pdo, array $asset, ?callable $inspect = null): void
+{
     $id = (int) $asset['id'];
-    if ($asset['status'] === 'failed') { worker_log('lease_attempts_exhausted', $id, null, $asset['event_id']); return true; }
+    if ($asset['status'] === 'failed') { worker_log('lease_attempts_exhausted', $id, null, $asset['event_id']); return; }
     worker_log('processing', $id, null, $asset['event_id']);
     try {
         validate_asset_event($asset);
-        $result = inspect_local_asset($asset);
+        $result = ($inspect ?? 'inspect_local_asset')($asset);
     } catch (PermanentProcessingFailure $e) {
         $saved = finish_asset($pdo, $asset, null, $e->getMessage());
         worker_log($saved ? 'failed' : 'stale_result_discarded', $id, null, $asset['event_id']);
-        return true;
+        return;
     } catch (RetryableProcessingFailure $e) {
         $saved = finish_asset($pdo, $asset, null, $e->getMessage(), true);
         worker_log(!$saved ? 'stale_result_discarded' : ((int) $asset['processing_attempts'] < WORKER_MAX_ATTEMPTS ? 'retry_scheduled' : 'failed'), $id, null, $asset['event_id']);
-        return true;
+        return;
     } catch (Throwable $e) {
         // Unexpected inspection failures are bounded too, without exposing paths or raw tool output.
         $saved = finish_asset($pdo, $asset, null, 'File inspection could not finish. Please try uploading the file again.', true);
         worker_log($saved ? 'inspection_error' : 'stale_result_discarded', $id, get_class($e), $asset['event_id']);
-        return true;
+        return;
     }
     $saved = finish_asset($pdo, $asset, $result);
     worker_log($saved ? 'completed' : 'stale_result_discarded', $id, null, $asset['event_id']);
-    return true;
 }
 
 /** An event references one committed asset; it never supplies arbitrary file paths. */

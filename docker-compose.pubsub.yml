@@ -1,0 +1,53 @@
+# Combine with docker-compose.final.yml and docker-compose.gcs.yml.
+services:
+  php-app:
+    environment:
+      CLOUD_PROCESSING_ENABLED: "1"
+
+  pubsub-worker:
+    build:
+      context: .
+      dockerfile: docker/worker/Dockerfile
+    image: smart-asset-worker:local
+    command: ["php", "/app/worker/pubsub-run.php"]
+    environment:
+      DB_DRIVER: pgsql
+      PGHOST: postgres-db
+      PGPORT: 5432
+      PGDATABASE: ${PGDATABASE:?Set PGDATABASE in .env}
+      PGUSER: ${PG_WORKER_USER:?Set PG_WORKER_USER in .env}
+      PGPASSWORD: ${PG_WORKER_PASSWORD:?Set PG_WORKER_PASSWORD in .env}
+      PGSSLMODE: disable
+      ENV_MODE: cloud
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-project-d4e834ce-bfc0-4d01-9d9}
+      GCS_BUCKET: ${GCS_BUCKET:-project-d4e834ce-bfc0-4d01-9d9-smart-assets}
+      PUBSUB_SUBSCRIPTION: ${PUBSUB_SUBSCRIPTION:-asset-processing}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/worker-adc.json
+    volumes:
+      - type: bind
+        source: ${GOOGLE_WORKER_ADC_FILE:?Set GOOGLE_WORKER_ADC_FILE to the worker ADC JSON file}
+        target: /run/secrets/worker-adc.json
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 256m
+    pids_limit: 64
+    stop_grace_period: 90s
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(is_file('/tmp/pubsub-worker-heartbeat') && time() - filemtime('/tmp/pubsub-worker-heartbeat') < 120 ? 0 : 1);"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped

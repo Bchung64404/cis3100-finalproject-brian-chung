@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             $file = $_FILES['asset'] ?? [];
             if (!is_array($file)) { throw new InvalidArgumentException('Choose one file to upload.'); }
             create_asset($pdo, (int) $profile['userID'], $file);
-            $_SESSION['asset_flash'] = (getenv('ENV_MODE') ?: 'local') === 'cloud'
+            $_SESSION['asset_flash'] = (getenv('ENV_MODE') ?: 'local') === 'cloud' && getenv('CLOUD_PROCESSING_ENABLED') !== '1'
                 ? 'Your file was uploaded. You can download it below; cloud inspection is not available yet.'
                 : 'Your file was uploaded and queued for inspection. You can download it below.';
             header('Location: dashboard.php#your-assets', true, 303);

@@ -65,7 +65,7 @@ ui_header('Your overview', $profile);
                 <button class="btn btn-outline-primary btn-sm" type="submit">Refresh status</button>
             </form>
         </div>
-        <?php if ((getenv('ENV_MODE') ?: 'local') === 'cloud'): ?>
+        <?php if ((getenv('ENV_MODE') ?: 'local') === 'cloud' && getenv('CLOUD_PROCESSING_ENABLED') !== '1'): ?>
             <p class="small text-secondary">Cloud uploads can be downloaded immediately. Automatic cloud inspection is not available yet; new cloud files will remain queued.</p>
         <?php else: ?>
             <p class="small text-secondary">Files are inspected in the background. Refresh status to see the latest results. Completed means local file inspection; AI summaries are not available yet.</p>

@@ -1,0 +1,42 @@
+# Standalone maintenance tools. Do not combine with the local application stack.
+name: smart-asset-cloudsql-tools
+services:
+  cloudsql-proxy:
+    image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.3
+    command:
+      - --credentials-file=/run/secrets/google-adc.json
+      - --address=0.0.0.0
+      - --port=5432
+      - ${CLOUD_SQL_CONNECTION_NAME:-project-d4e834ce-bfc0-4d01-9d9:us-east1:smart-asset-postgres}
+    volumes:
+      - type: bind
+        source: ${GOOGLE_ADC_FILE:?Set GOOGLE_ADC_FILE to the web ADC path in .env}
+        target: /run/secrets/google-adc.json
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
+    # No host port: only the maintenance client on this Docker network can connect.
+  db-tools:
+    profiles: [tools]
+    image: smart-asset-php:local
+    entrypoint: [php]
+    command: [/var/www/scripts/check-cloudsql.php]
+    env_file: ./.secrets/cloudsql-migration.env
+    volumes:
+      - ./database:/var/www/database:ro
+      - ./scripts:/var/www/scripts:ro
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 128m
+    pids_limit: 64
+    depends_on: [cloudsql-proxy]

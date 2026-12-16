@@ -1,5 +1,4 @@
 <?php
-session_start();
 require 'db.php';
 require 'GoogleAuthenticator.php';
 

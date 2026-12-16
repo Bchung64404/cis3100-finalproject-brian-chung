@@ -45,8 +45,9 @@ function provision_postgres_worker(PDO $pdo): void
         OR has_column_privilege(?, 'asset_events', 'id', 'UPDATE')
         OR has_column_privilege(?, 'asset_events', 'event_type', 'UPDATE')
         OR has_column_privilege(?, 'asset_events', 'created_at', 'UPDATE')
-        OR has_schema_privilege(?, 'public', 'CREATE')");
-    $access->execute(array_fill(0, 15, $worker));
+        OR has_schema_privilege(?, 'public', 'CREATE')
+        OR has_table_privilege(?, 'web_sessions', 'SELECT,INSERT,UPDATE,DELETE')");
+    $access->execute(array_fill(0, 16, $worker));
     if ($access->fetchColumn()) { throw new RuntimeException('The worker login has unexpected account, upload, or schema privileges.'); }
     $database = '"' . str_replace('"', '""', $pdo->query('SELECT current_database()')->fetchColumn()) . '"';
     $pdo->exec("GRANT CONNECT ON DATABASE $database TO $quotedWorker");
@@ -296,6 +297,11 @@ try {
     verify_postgres_assets($pdo);
     verify_postgres_asset_events($pdo);
     verify_postgres_vectors($pdo);
+    $sessionColumns = $pdo->query("SELECT column_name, data_type FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'web_sessions' ORDER BY ordinal_position")->fetchAll(PDO::FETCH_KEY_PAIR);
+    if ($sessionColumns !== ['session_id' => 'character varying', 'payload' => 'text', 'expires_at' => 'timestamp with time zone']) {
+        throw new RuntimeException('Web session schema is missing or incompatible.');
+    }
     $appUser = getenv('PGAPP_USER');
     if (!$check && $appUser !== false && $appUser !== '') {
         $role = $pdo->prepare('SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = ?');
@@ -310,6 +316,7 @@ try {
         $pdo->exec("GRANT USAGE, SELECT ON SEQUENCE users_userid_seq TO $quotedRole");
         $pdo->exec("GRANT SELECT ON schema_migrations TO $quotedRole");
         $pdo->exec("GRANT SELECT ON assets TO $quotedRole");
+        $pdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON web_sessions TO $quotedRole");
         // Existing installations had table-wide INSERT, which would include new vectors.
         $pdo->exec("REVOKE INSERT ON assets FROM $quotedRole");
         $pdo->exec("GRANT INSERT (owner_id, original_name, storage_key, mime_type, size_bytes, storage_backend,

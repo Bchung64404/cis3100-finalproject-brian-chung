@@ -143,7 +143,7 @@ services:
     restart: "no"
 
   postgres-db:
-    image: postgres:17-bookworm
+    image: pgvector/pgvector:1.0.0-pg17-bookworm
     environment:
       POSTGRES_DB: ${PGDATABASE:?Set PGDATABASE in .env}
       POSTGRES_USER: ${PG_MIGRATION_USER:?Set PG_MIGRATION_USER in .env}

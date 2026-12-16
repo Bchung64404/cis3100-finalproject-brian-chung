@@ -55,7 +55,25 @@ function provision_postgres_worker(PDO $pdo): void
     $pdo->exec("GRANT SELECT ON asset_events TO $quotedWorker");
     $pdo->exec("GRANT UPDATE (acknowledged_at) ON asset_events TO $quotedWorker");
     $pdo->exec("GRANT UPDATE (status, processing_attempts, processing_token, processing_started_at, processed_at,
-        next_attempt_at, processing_result, processing_error) ON assets TO $quotedWorker");
+        next_attempt_at, processing_result, processing_error, text_embedding, multimodal_embedding) ON assets TO $quotedWorker");
+}
+
+function verify_postgres_vectors(PDO $pdo): void
+{
+    $extension = $pdo->query("SELECT COUNT(*) FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+        WHERE e.extname = 'vector' AND n.nspname = 'public'")->fetchColumn();
+    $columns = $pdo->query("SELECT a.attname, format_type(a.atttypid, a.atttypmod) AS type,
+        a.attnotnull, a.atthasdef, t.typname, n.nspname
+        FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE a.attrelid = 'public.assets'::regclass AND NOT a.attisdropped
+        AND a.attname IN ('text_embedding', 'multimodal_embedding')")->fetchAll(PDO::FETCH_UNIQUE);
+    foreach (['text_embedding' => 'vector(768)', 'multimodal_embedding' => 'vector(1408)'] as $name => $type) {
+        $column = $columns[$name] ?? null;
+        if ((int) $extension !== 1 || !$column || $column['type'] !== $type || $column['typname'] !== 'vector'
+            || $column['nspname'] !== 'public' || $column['attnotnull'] || $column['atthasdef']) {
+            throw new RuntimeException("assets.$name requires nullable $type from the public pgvector extension with no default.");
+        }
+    }
 }
 
 function verify_postgres_assets(PDO $pdo): void
@@ -268,6 +286,7 @@ try {
     verify_postgres_users($pdo);
     verify_postgres_assets($pdo);
     verify_postgres_asset_events($pdo);
+    verify_postgres_vectors($pdo);
     $appUser = getenv('PGAPP_USER');
     if (!$check && $appUser !== false && $appUser !== '') {
         $role = $pdo->prepare('SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = ?');
@@ -281,7 +300,11 @@ try {
         $pdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON users TO $quotedRole");
         $pdo->exec("GRANT USAGE, SELECT ON SEQUENCE users_userid_seq TO $quotedRole");
         $pdo->exec("GRANT SELECT ON schema_migrations TO $quotedRole");
-        $pdo->exec("GRANT SELECT, INSERT ON assets TO $quotedRole");
+        $pdo->exec("GRANT SELECT ON assets TO $quotedRole");
+        // Existing installations had table-wide INSERT, which would include new vectors.
+        $pdo->exec("REVOKE INSERT ON assets FROM $quotedRole");
+        $pdo->exec("GRANT INSERT (owner_id, original_name, storage_key, mime_type, size_bytes, storage_backend,
+            storage_bucket, storage_object, storage_generation) ON assets TO $quotedRole");
         $pdo->exec("GRANT USAGE, SELECT ON SEQUENCE assets_id_seq TO $quotedRole");
     }
     if (!$check) {

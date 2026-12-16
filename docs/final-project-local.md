@@ -15,8 +15,8 @@ The next completed milestones add [private local uploads](local-uploads.md) and
 adds the [pgvector storage foundation](pgvector-foundation.md) and
 [Vertex embedding generation](vertex-embeddings.md), followed by
 [HNSW indexes and text/image search](vector-search.md), then the
-[Cloud SQL database setup](cloud-sql.md). Cloud Run deployment remains
-a later group. Live AI acceptance
+[Cloud SQL database setup](cloud-sql.md) and [Cloud Run deployment](cloud-run.md).
+Final-project CI/CD remains a later group. Live AI acceptance
 tests require the documented Vertex permissions and model access.
 
 ## How the services start

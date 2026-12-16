@@ -41,6 +41,9 @@ Cloud Run services can scale to zero.
 1. Open the **Web application** URL printed by the deployment script. Register
    a new cloud account, verify its email, and connect an authenticator. Local
    accounts were not imported. Mail uses the existing SMTP settings.
+   Deployment tests temporarily created and removed accounts 1 and 2; PostgreSQL
+   does not reuse consumed identity values, so the first real account can be #3.
+   Gaps in account IDs are normal and do not mean local accounts were copied.
 2. Upload a small image, PDF, or short audio file. Upload returns after storing
    the original and its queued DB record; it does not wait for Vertex processing.
 3. Refresh status until Completed. Check tags/summary/transcript, embedding
@@ -90,6 +93,12 @@ requests through `admin.php`. Stop the local proxy with
 Run from the repository root in Windows PowerShell. Use a fresh tag for each
 source revision; do not push `.env`, `.secrets`, backups, or local database files.
 The new `.gcloudignore` excludes them from build uploads.
+
+Only the root `/vendor/` directory is excluded: Composer installs those PHP
+dependencies during the build. The separate `www/assets/vendor/` directory
+contains Bootstrap and must be uploaded with the application. The web image
+build checks that Bootstrap CSS/JavaScript and the application stylesheet are
+present, so a missing UI dependency fails the build before deployment.
 
 ```powershell
 $imageTag = "deploy-$(Get-Date -Format yyyyMMdd-HHmmss)"

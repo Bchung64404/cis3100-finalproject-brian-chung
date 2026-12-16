@@ -1,6 +1,9 @@
 <?php
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-require_once dirname(__DIR__) . '/www/gcs_storage.php';
+// Source checkouts use www/; the PHP image mounts that directory as html/.
+$storageFile = dirname(__DIR__) . '/www/gcs_storage.php';
+if (!is_file($storageFile)) { $storageFile = dirname(__DIR__) . '/html/gcs_storage.php'; }
+require_once $storageFile;
 $args = array_slice($argv, 1);
 if (count($args) > 1 || ($args && $args[0] !== '--write-test')) {
     fwrite(STDERR, "Usage: php scripts/check-gcs.php [--write-test]\n"); exit(2);

@@ -1,3 +1,8 @@
+FROM composer:2 AS dependencies
+WORKDIR /dependencies
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts
+
 FROM php:8.2-fpm-bookworm AS extensions
 
 RUN apt-get update \
@@ -13,6 +18,7 @@ COPY --from=extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensi
 COPY --from=extensions /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 
 WORKDIR /var/www
+COPY --from=dependencies /dependencies/vendor/ /var/www/vendor/
 COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
 COPY docker/php/fpm.conf /usr/local/etc/php-fpm-rootless.conf
 RUN mkdir -p /var/www/storage/uploads \

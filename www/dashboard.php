@@ -65,7 +65,11 @@ ui_header('Your overview', $profile);
                 <button class="btn btn-outline-primary btn-sm" type="submit">Refresh status</button>
             </form>
         </div>
-        <p class="small text-secondary">Files are inspected in the background. Refresh status to see the latest results. Completed means local file inspection; AI summaries are not available yet.</p>
+        <?php if ((getenv('ENV_MODE') ?: 'local') === 'cloud'): ?>
+            <p class="small text-secondary">Cloud uploads can be downloaded immediately. Automatic cloud inspection is not available yet; new cloud files will remain queued.</p>
+        <?php else: ?>
+            <p class="small text-secondary">Files are inspected in the background. Refresh status to see the latest results. Completed means local file inspection; AI summaries are not available yet.</p>
+        <?php endif; ?>
         <?php ui_alert($assetFlash, 'success'); ui_alert($assetError, 'warning'); ?>
         <form action="upload.php" method="post" enctype="multipart/form-data" class="mb-4">
             <input type="hidden" name="csrf" value="<?= ui_escape($_SESSION['asset_csrf']) ?>">

@@ -6,7 +6,7 @@ const ASSET_PAGE_SIZE = 20;
 
 function assets_enabled(): bool
 {
-    return database_driver() === 'pgsql' && (getenv('ENV_MODE') ?: 'local') === 'local';
+    return database_driver() === 'pgsql' && in_array(getenv('ENV_MODE') ?: 'local', ['local', 'cloud'], true);
 }
 
 function asset_extensions(): array
@@ -65,19 +65,20 @@ function validate_asset_upload(array $file): array
 }
 
 /** Store private bytes before committing a queued record owned by the session user. */
-function create_asset(PDO $pdo, int $ownerId, array $file): int
+function create_asset(PDO $pdo, int $ownerId, array $file, ?AssetStorage $storage = null): int
 {
     $upload = validate_asset_upload($file);
-    $storage = asset_storage_for_upload();
+    $storage = $storage ?? asset_storage_for_upload();
     $key = bin2hex(random_bytes(32));
     $stored = false;
     try {
         $pdo->beginTransaction();
-        $storage->storeUpload($key, $upload['temporary_path']);
+        $reference = $storage->storeUpload($key, $upload['temporary_path']);
         $stored = true;
-        $stmt = $pdo->prepare('INSERT INTO assets (owner_id, original_name, storage_key, mime_type, size_bytes, storage_backend)
-            VALUES (?, ?, ?, ?, ?, ?) RETURNING id');
-        $stmt->execute([$ownerId, $upload['original_name'], $key, $upload['mime_type'], $upload['size_bytes'], $storage->backend()]);
+        $stmt = $pdo->prepare('INSERT INTO assets (owner_id, original_name, storage_key, mime_type, size_bytes, storage_backend,
+            storage_bucket, storage_object, storage_generation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id');
+        $stmt->execute([$ownerId, $upload['original_name'], $key, $upload['mime_type'], $upload['size_bytes'],
+            $reference['backend'], $reference['bucket'], $reference['object'], $reference['generation']]);
         $id = (int) $stmt->fetchColumn();
         $pdo->commit();
         return $id;
@@ -107,7 +108,8 @@ function list_assets(PDO $pdo, int $ownerId, ?int $before = null): array
 
 function owned_asset(PDO $pdo, int $ownerId, int $assetId): ?array
 {
-    $stmt = $pdo->prepare('SELECT id, original_name, storage_backend, storage_key, mime_type, size_bytes FROM assets WHERE id = ? AND owner_id = ?');
+    $stmt = $pdo->prepare('SELECT id, original_name, storage_backend, storage_key, storage_bucket, storage_object,
+        storage_generation, mime_type, size_bytes FROM assets WHERE id = ? AND owner_id = ?');
     $stmt->execute([$assetId, $ownerId]);
     return $stmt->fetch() ?: null;
 }

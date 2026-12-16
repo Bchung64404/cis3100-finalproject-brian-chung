@@ -2,6 +2,8 @@ db_data/
 .env
 backups/
 /storage/
+/vendor/
+/.secrets/
 
 # Local validation and submission evidence (keep off GitHub).
 /tests/

@@ -1,0 +1,16 @@
+# Opt-in local Docker access to real GCS; combine with docker-compose.final.yml.
+# The existing local worker processes only local records until Pub/Sub is integrated.
+services:
+  php-app:
+    environment:
+      ENV_MODE: cloud
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-project-d4e834ce-bfc0-4d01-9d9}
+      GCS_BUCKET: ${GCS_BUCKET:-project-d4e834ce-bfc0-4d01-9d9-smart-assets}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google-adc.json
+    volumes:
+      - type: bind
+        source: ${GOOGLE_ADC_FILE:?Set GOOGLE_ADC_FILE to your local ADC JSON file}
+        target: /run/secrets/google-adc.json
+        read_only: true
+        bind:
+          create_host_path: false

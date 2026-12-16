@@ -6,7 +6,8 @@ class AssetStorageException extends RuntimeException {}
 interface AssetStorage
 {
     public function backend(): string;
-    public function storeUpload(string $key, string $temporaryPath): void;
+    /** Return the exact storage reference to persist with the asset. */
+    public function storeUpload(string $key, string $temporaryPath): array;
     /** @return resource An owned readable stream; the caller must close it. */
     public function openRead(string $key);
     public function remove(string $key): void;
@@ -43,7 +44,7 @@ final class LocalAssetStorage implements AssetStorage
         return asset_storage_directory() . DIRECTORY_SEPARATOR . $key;
     }
 
-    public function storeUpload(string $key, string $temporaryPath): void
+    public function storeUpload(string $key, string $temporaryPath): array
     {
         $path = $this->path($key);
         // Reserve exclusively: an existing object's bytes must never be replaced.
@@ -58,6 +59,7 @@ final class LocalAssetStorage implements AssetStorage
             $this->remove($key);
             throw $e;
         }
+        return ['backend' => 'local', 'bucket' => null, 'object' => null, 'generation' => null];
     }
 
     public function openRead(string $key)
@@ -100,14 +102,26 @@ function asset_storage_for_backend(string $backend): AssetStorage
 
 function asset_storage_for_upload(): AssetStorage
 {
-    if ((getenv('ENV_MODE') ?: 'local') !== 'local') {
-        throw new AssetStorageException('This upload storage mode is not configured.');
-    }
-    return asset_storage_for_backend('local');
+    return match (getenv('ENV_MODE') ?: 'local') {
+        'local' => new LocalAssetStorage(),
+        'cloud' => asset_gcs_upload_storage(),
+        default => throw new AssetStorageException('This upload storage mode is not configured.'),
+    };
 }
 
 function asset_storage_for_record(array $asset): AssetStorage
 {
     // Missing fields support pre-migration local records/fixtures, never a cloud fallback.
+    if (($asset['storage_backend'] ?? 'local') === 'gcs') {
+        require_once __DIR__ . '/gcs_storage.php';
+        return new GcsAssetStorage((string) ($asset['storage_bucket'] ?? ''),
+            (string) ($asset['storage_object'] ?? ''), (string) ($asset['storage_generation'] ?? ''));
+    }
     return asset_storage_for_backend($asset['storage_backend'] ?? 'local');
+}
+
+function asset_gcs_upload_storage(): AssetStorage
+{
+    require_once __DIR__ . '/gcs_storage.php';
+    return new GcsAssetStorage(getenv('GCS_BUCKET') ?: '');
 }

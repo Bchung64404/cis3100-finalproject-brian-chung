@@ -16,7 +16,7 @@ function claim_asset(PDO $pdo, ?string $eventId = null): ?array
     $max = WORKER_MAX_ATTEMPTS;
     $stmt = $pdo->prepare("WITH candidate AS (
         SELECT a.id FROM assets a JOIN asset_events e ON e.asset_id = a.id
-        WHERE e.acknowledged_at IS NULL $eventFilter AND (
+        WHERE e.acknowledged_at IS NULL AND a.storage_backend = 'local' $eventFilter AND (
            (a.status = 'queued' AND a.next_attempt_at <= CURRENT_TIMESTAMP)
            OR (a.status = 'processing' AND a.processing_started_at <= CURRENT_TIMESTAMP - CAST(? AS interval)))
         ORDER BY a.next_attempt_at, a.id FOR UPDATE OF a SKIP LOCKED LIMIT 1
@@ -104,10 +104,18 @@ function process_next_asset(PDO $pdo): bool
 function validate_asset_event(array $asset): void
 {
     $payload = json_decode((string) ($asset['event_payload'] ?? ''), true);
-    if (!is_array($payload) || ($payload['version'] ?? null) !== 1
+    $version = $asset['storage_backend'] === 'gcs' ? 2 : 1;
+    if (!is_array($payload) || ($payload['version'] ?? null) !== $version
         || (string) ($payload['asset_id'] ?? '') !== (string) $asset['id']
         || ($payload['storage_backend'] ?? '') !== $asset['storage_backend']
         || ($payload['storage_key'] ?? '') !== $asset['storage_key']) {
         throw new PermanentProcessingFailure('The processing event does not match the uploaded file.');
+    }
+    if ($version === 2) {
+        foreach (['storage_bucket', 'storage_object', 'storage_generation'] as $field) {
+            if (($payload[$field] ?? null) !== ($asset[$field] ?? null)) {
+                throw new PermanentProcessingFailure('The cloud processing event does not match the uploaded file.');
+            }
+        }
     }
 }

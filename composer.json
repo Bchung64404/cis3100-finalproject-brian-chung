@@ -1,0 +1,14 @@
+{
+    "name": "brian-chung/smart-assets",
+    "description": "Private asset storage and asynchronous file inspection",
+    "type": "project",
+    "require": {
+        "php": "^8.2",
+        "google/cloud-storage": "^2.0"
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": { "php": "8.2.30" },
+        "allow-plugins": false
+    }
+}

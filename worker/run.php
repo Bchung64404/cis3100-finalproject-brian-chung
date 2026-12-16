@@ -7,7 +7,9 @@ $args = array_slice($argv, 1);
 if (count($args) > 1 || ($args && !in_array($args[0], ['--once', '--drain'], true))) {
     fwrite(STDERR, "Usage: php worker/run.php [--once|--drain]\n"); exit(2);
 }
-if (!assets_enabled()) { fwrite(STDERR, "The local worker requires DB_DRIVER=pgsql and ENV_MODE=local.\n"); exit(2); }
+if (database_driver() !== 'pgsql' || (getenv('ENV_MODE') ?: 'local') !== 'local') {
+    fwrite(STDERR, "The local polling worker requires DB_DRIVER=pgsql and ENV_MODE=local. Pub/Sub consumption is not configured yet.\n"); exit(2);
+}
 $poll = getenv('WORKER_POLL_SECONDS') ?: '2';
 if (!ctype_digit($poll) || (int) $poll < 1 || (int) $poll > 30) {
     fwrite(STDERR, "WORKER_POLL_SECONDS must be between 1 and 30.\n"); exit(2);

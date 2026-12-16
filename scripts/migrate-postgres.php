@@ -36,6 +36,9 @@ function provision_postgres_worker(PDO $pdo): void
         OR has_column_privilege(?, 'assets', 'owner_id', 'UPDATE')
         OR has_column_privilege(?, 'assets', 'storage_key', 'UPDATE')
         OR has_column_privilege(?, 'assets', 'storage_backend', 'UPDATE')
+        OR has_column_privilege(?, 'assets', 'storage_bucket', 'UPDATE')
+        OR has_column_privilege(?, 'assets', 'storage_object', 'UPDATE')
+        OR has_column_privilege(?, 'assets', 'storage_generation', 'UPDATE')
         OR has_table_privilege(?, 'asset_events', 'INSERT,DELETE,TRUNCATE')
         OR has_column_privilege(?, 'asset_events', 'payload', 'UPDATE')
         OR has_column_privilege(?, 'asset_events', 'asset_id', 'UPDATE')
@@ -43,7 +46,7 @@ function provision_postgres_worker(PDO $pdo): void
         OR has_column_privilege(?, 'asset_events', 'event_type', 'UPDATE')
         OR has_column_privilege(?, 'asset_events', 'created_at', 'UPDATE')
         OR has_schema_privilege(?, 'public', 'CREATE')");
-    $access->execute(array_fill(0, 12, $worker));
+    $access->execute(array_fill(0, 15, $worker));
     if ($access->fetchColumn()) { throw new RuntimeException('The worker login has unexpected account, upload, or schema privileges.'); }
     $database = '"' . str_replace('"', '""', $pdo->query('SELECT current_database()')->fetchColumn()) . '"';
     $pdo->exec("GRANT CONNECT ON DATABASE $database TO $quotedWorker");
@@ -80,6 +83,9 @@ function verify_postgres_assets(PDO $pdo): void
         'next_attempt_at' => ['timestamp with time zone', 'NO', null],
         'processing_result' => ['jsonb', 'YES', null],
         'processing_error' => ['character varying', 'YES', 300],
+        'storage_bucket' => ['character varying', 'YES', 222],
+        'storage_object' => ['character varying', 'YES', 71],
+        'storage_generation' => ['character varying', 'YES', 20],
     ] as $name => $definition) {
         $column = $columns[$name] ?? null;
         if (!$column || [$column['data_type'], $column['is_nullable'], $column['character_maximum_length']] !== $definition) {
@@ -109,12 +115,16 @@ function verify_postgres_assets(PDO $pdo): void
         'assets_attempts_nonnegative' => 'CHECK ((processing_attempts >= 0))',
         'assets_processing_token_format' => "CHECK (((processing_token IS NULL) OR ((processing_token)::text ~ '^[a-f0-9]{64}$'::text)))",
         'assets_processing_result_object' => "CHECK (((processing_result IS NULL) OR (jsonb_typeof(processing_result) = 'object'::text)))",
-        'assets_storage_backend_supported' => "CHECK (((storage_backend)::text = 'local'::text))",
+        'assets_storage_backend_supported' => "CHECK (((storage_backend)::text = ANY ((ARRAY['local'::character varying, 'gcs'::character varying])::text[])))",
+        'assets_storage_reference' => "CHECK (((((storage_backend)::text = 'local'::text) AND (storage_bucket IS NULL) AND (storage_object IS NULL) AND (storage_generation IS NULL)) OR (((storage_backend)::text = 'gcs'::text) AND (storage_bucket IS NOT NULL) AND (storage_object IS NOT NULL) AND (storage_generation IS NOT NULL) AND ((storage_bucket)::text ~ '^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$'::text) AND ((storage_object)::text = ('assets/'::text || (storage_key)::text)) AND ((storage_generation)::text ~ '^[1-9][0-9]{0,19}$'::text))))",
     ];
     $uniqueKey = $pdo->query("SELECT COUNT(*) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attname = 'storage_key'
         WHERE i.indrelid = 'public.assets'::regclass AND i.indisunique AND i.indisvalid
         AND i.indnatts = 1 AND i.indkey::text = a.attnum::text")->fetchColumn();
-    if ((int) $ownership !== 1 || (int) $uniqueKey < 1 || array_diff_assoc($expectedConstraints, $constraints)) {
+    $cloudUnique = $pdo->query("SELECT COUNT(*) FROM pg_index WHERE indexrelid = to_regclass('public.assets_gcs_reference_unique')
+        AND indrelid = 'public.assets'::regclass AND indisunique AND indisvalid
+        AND pg_get_indexdef(indexrelid) = 'CREATE UNIQUE INDEX assets_gcs_reference_unique ON public.assets USING btree (storage_bucket, storage_object, storage_generation) WHERE ((storage_backend)::text = ''gcs''::text)'")->fetchColumn();
+    if ((int) $ownership !== 1 || (int) $uniqueKey < 1 || (int) $cloudUnique !== 1 || array_diff_assoc($expectedConstraints, $constraints)) {
         throw new RuntimeException('Assets require owner references, unique storage keys, and validation constraints.');
     }
 }

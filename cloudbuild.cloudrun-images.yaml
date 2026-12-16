@@ -1,0 +1,15 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, -f, docker/cloudrun/Dockerfile, --target, web, -t, '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/smart-asset-web:${_IMAGE_TAG}', .]
+  - name: gcr.io/cloud-builders/docker
+    args: [build, -f, docker/cloudrun/Dockerfile, --target, worker, -t, '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/smart-asset-worker:${_IMAGE_TAG}', .]
+images:
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/smart-asset-web:${_IMAGE_TAG}'
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/smart-asset-worker:${_IMAGE_TAG}'
+substitutions:
+  _REGION: us-east1
+  _REPOSITORY: smart-asset-images
+  _IMAGE_TAG: manual
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1200s

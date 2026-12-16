@@ -2,6 +2,7 @@
 require 'db.php';
 require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/asset_service.php';
+require_once __DIR__ . '/asset_search.php';
 if (!isset($_SESSION['userID'])) {
     header('Location: login.php');
     exit;
@@ -58,6 +59,7 @@ ui_header('Your overview', $profile);
     <section id="your-assets" class="surface-card mt-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <h2 class="mb-0">Your files</h2>
+            <?php if (asset_search_enabled()): ?><a class="btn btn-outline-primary btn-sm" href="search.php">Search your files</a><?php endif; ?>
             <form method="get" action="dashboard.php#your-assets" class="mb-0">
                 <!-- Change the query on every submission to avoid fragment-only navigation. -->
                 <input type="hidden" name="refresh_assets" value="<?= bin2hex(random_bytes(8)) ?>">

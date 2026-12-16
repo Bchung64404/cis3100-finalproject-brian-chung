@@ -74,6 +74,15 @@ function verify_postgres_vectors(PDO $pdo): void
             throw new RuntimeException("assets.$name requires nullable $type from the public pgvector extension with no default.");
         }
     }
+    foreach (['text_embedding', 'multimodal_embedding'] as $column) {
+        $name = 'assets_' . $column . '_hnsw';
+        $stmt = $pdo->prepare("SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i
+            WHERE i.indexrelid = to_regclass(?) AND i.indrelid = 'public.assets'::regclass
+            AND i.indisvalid AND i.indisready AND NOT i.indisunique");
+        $stmt->execute(['public.' . $name]);
+        $expected = "CREATE INDEX $name ON public.assets USING hnsw ($column vector_cosine_ops) WHERE (((status)::text = 'completed'::text) AND ($column IS NOT NULL))";
+        if ($stmt->fetchColumn() !== $expected) { throw new RuntimeException("Missing or incompatible search index: $name."); }
+    }
 }
 
 function verify_postgres_assets(PDO $pdo): void

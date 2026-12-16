@@ -17,7 +17,7 @@ deployment. Configure it with [the setup checklist](pubsub-worker.md).
    a time with a 20-second RPC timeout and no SDK RPC retries. Empty polls and
    idle pull deadlines are normal. Infrastructure failures log a safe code/class
    and retry after five seconds without acknowledging the delivery.
-4. Before processing, `pubsub.php` extends the broker deadline to 180 seconds.
+4. Before processing, `pubsub.php` extends the broker deadline to 300 seconds.
    `worker/notifications.php` validates the event type, configured bucket, opaque
    object name, numeric generation, payload format, bounded JSON metadata, and
    agreement between attributes and JSON. Non-assets and malformed messages are
@@ -29,7 +29,8 @@ deployment. Configure it with [the setup checklist](pubsub-worker.md).
 6. The shared `process_claimed_asset()` verifies the internal event and invokes
    the existing inspector. `www/gcs_storage.php` downloads the recorded generation
    into a bounded private temporary file and removes it afterward. Images, PDFs,
-   and audio use the same checks/tools as before; no AI output is generated yet.
+   and audio use the same checks/tools as before. Enabled Vertex analysis and
+   embedding stages run while this temporary original remains available.
 7. `finish_asset()` saves terminal results/errors and acknowledges the DB event
    in one transaction, fenced by the current processing token. After observing
    committed terminal state, `pubsub.php` acknowledges the Pub/Sub delivery.
@@ -47,7 +48,8 @@ deployment. Configure it with [the setup checklist](pubsub-worker.md).
 - Known assets are matched regardless of notification age. Completed or failed
   assets with acknowledged DB events are acknowledged without inspecting again.
   This also covers a broker ACK failure after a successful database commit.
-- Claims retain the existing two-minute database lease, three-attempt limit,
+- Cloud claims use a four-minute database lease (local claims remain two minutes),
+  three-attempt limit,
   retry scheduling, and token fencing. Active claims and future retries are
   deferred rather than acknowledged. An expired claim can be recovered by a
   later delivery; repeated crashes become a stored terminal failure.
@@ -59,10 +61,10 @@ deployment. Configure it with [the setup checklist](pubsub-worker.md).
   A redelivery can still run inspection after a crash before DB completion; only
   a current token can save a result. This is not exactly-once execution.
 - Pulling one delivery avoids holding a batch while individual files process.
-  The 180-second broker deadline and token fencing protect bounded current
-  inspection work. Future long-running AI work will need renewed leases and
+  The 300-second broker deadline and token fencing protect bounded current
+  inspection and Vertex work. Longer-running pipelines will need renewed leases and
   broker deadlines; this consumer does not periodically extend them today.
-- SIGTERM stops new polling and lets current work finish within the 90-second
+- SIGTERM stops new polling and lets current work finish within the 240-second
   container grace period. The heartbeat advances after a successful poll/delivery,
   not after a failed authentication request. All SDK errors omit raw credential,
   object URL, ack ID, and payload details from logs.

@@ -1,5 +1,7 @@
 # pgvector database foundation
 
+After reviewing storage, continue with [Vertex embedding generation](vertex-embeddings.md).
+
 This section implements vector storage from the original document's advanced
 capabilities: a 768-dimensional text vector and a 1408-dimensional multimodal
 vector. It does not generate embeddings, add HNSW indexes, or expose search yet.

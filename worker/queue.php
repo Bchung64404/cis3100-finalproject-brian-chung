@@ -86,7 +86,9 @@ function finish_asset(PDO $pdo, array $asset, ?array $result, ?string $error = n
 
 function worker_log(string $event, ?int $assetId = null, ?string $errorCode = null, ?string $eventId = null, ?string $messageId = null): void
 {
-    echo json_encode(['time' => gmdate('c'), 'event' => $event, 'asset_id' => $assetId, 'error_code' => $errorCode, 'event_id' => $eventId, 'message_id' => $messageId], JSON_THROW_ON_ERROR) . "\n";
+    $line = json_encode(['time' => gmdate('c'), 'event' => $event, 'asset_id' => $assetId, 'error_code' => $errorCode, 'event_id' => $eventId, 'message_id' => $messageId], JSON_THROW_ON_ERROR);
+    if (PHP_SAPI === 'cli') { echo $line . "\n"; }
+    else { error_log($line); }
 }
 
 function process_next_asset(PDO $pdo): bool
